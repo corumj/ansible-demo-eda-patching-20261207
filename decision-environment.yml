@@ -1,22 +1,36 @@
 ---
 version: 3
+
 images:
   base_image:
-    name: registry.redhat.io/ansible-automation-platform-27/de-supported-rhel9:latest
+    # de-minimal already ships ansible-rulebook, ansible-core, Java, and the
+    # ansible.eda collection on /usr/bin/python3.12
+    name: registry.redhat.io/ansible-automation-platform-27/de-minimal-rhel9:latest
     options:
       pull_policy: missing
-      tls_verify: false
 
 dependencies:
   galaxy:
     collections:
+      # Provides the servicenow.itsm.records event source used in rulebooks/
       - { name: servicenow.itsm, version: 2.17.0 }
 
+  exclude:
+    python:
+      # Pulled in by the base image's ansible.eda (journald source only) and
+      # needs gcc/systemd-devel to compile; not present in the base image either
+      - systemd-python
+
 additional_build_files:
+  # ansible.cfg holds the Automation Hub tokens; it is only used in the galaxy
+  # build stage and is not copied into the final image
   - src: ansible.cfg
     dest: configs
 
 additional_build_steps:
   prepend_galaxy:
-    # Copy ansible.cfg from build directory to EE
     - COPY _build/configs/ansible.cfg /etc/ansible/ansible.cfg
+
+options:
+  # Minimal RHEL images ship microdnf, not dnf
+  package_manager_path: /usr/bin/microdnf
