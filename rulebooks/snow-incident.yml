@@ -7,7 +7,7 @@
   sources:
     - name: Watch for new or updated incidents
       servicenow.itsm.records:
-        table: incidents 
+        table: incident
         interval: 30
 
   rules:
