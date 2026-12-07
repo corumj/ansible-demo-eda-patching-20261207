@@ -1,0 +1,22 @@
+---
+version: 3
+images:
+  base_image:
+    name: registry.redhat.io/ansible-automation-platform-27/de-supported-rhel9:latest
+    options:
+      pull_policy: missing
+      tls_verify: false
+
+dependencies:
+  galaxy:
+    collections:
+      - { name: servicenow.itsm, version: 2.17.0 }
+
+additional_build_files:
+  - src: ansible.cfg
+    dest: configs
+
+additional_build_steps:
+  prepend_galaxy:
+    # Copy ansible.cfg from build directory to EE
+    - COPY _build/configs/ansible.cfg /etc/ansible/ansible.cfg
