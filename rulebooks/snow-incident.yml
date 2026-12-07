@@ -1,6 +1,6 @@
 ---
 - name: Listen for new records in Service Now
-  hosts: all
+  hosts: localhost
 
   ## Define our source for events
 
@@ -9,8 +9,7 @@
       servicenow.itsm.records:
         instance:
           host: "{{ sn_instance }}"
-          username: "{{ sn_username }}"
-          password: "{{ sn_password }}"
+          api_key: "{{ sn_api_key }}"
         table: incident
         interval: 30
 
