@@ -1,0 +1,17 @@
+---
+- name: Listen for new records in Service Now
+  hosts: all
+
+  ## Define our source for events
+
+  sources:
+    - name: Watch for new or updated incidents
+      servicenow.itsm.records:
+        table: incidents 
+        interval: 30
+
+  rules:
+    - name: Say Hello
+      condition: event.sys_id is defined
+      action:
+        debug:

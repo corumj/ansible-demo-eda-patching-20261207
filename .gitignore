@@ -1,0 +1,41 @@
+# --- Local configuration and secrets (never commit) ---
+extra_vars.yml
+ansible.cfg
+*-secret.yml
+*-secret.yaml
+
+# --- Credentials and certificates ---
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# --- Editor / tooling state ---
+.vscode
+.idea
+.DS_Store
+.ansible
+.ansible_cache
+*.retry
+
+# --- Logs ---
+*.log
+ansible-navigator.log
+
+# --- Installer bundles and other large binaries ---
+# These are multi-GB downloads; keep them out of git history.
+*.tar.gz
+*.tgz
+*.zip
+*.iso
+*.qcow2
+*.ova
+
+# Host-named backup/image dumps pulled down over ssh (extensionless, multi-GB)
+jcorum@*
+
+# --- Local scratch ---
+cyw43439/*
+context/*
+.test_write/

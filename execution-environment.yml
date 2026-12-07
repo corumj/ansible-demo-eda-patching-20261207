@@ -1,0 +1,72 @@
+---
+version: 3
+images:
+  base_image:
+    name: registry.redhat.io/ansible-automation-platform-26/ee-minimal-rhel9:2.0
+    # name: registry.fedoraproject.org/fedora:43
+    options:
+      pull_policy: missing
+      tls_verify: false
+
+dependencies:
+  python_interpreter:
+    package_system: "python312"
+    python_path: "/usr/bin/python3.12"
+  ansible_core:
+    package_pip: ansible-core>=2.18
+  # ansible_runner:
+  #   package_pip: ansible-runner==2.3.6
+  galaxy:
+    collections:
+      - { name: servicenow.itsm, version: 2.17.0 }
+
+      - { name: community.general, version: 10.7.2 }
+      - { name: ansible.posix, version: 1.6.2 }
+      - { name: community.crypto, version: 3.1.1 }
+
+      - { name: redhat.runtimes_common, version: 1.2.2 }
+      - { name: ansible.controller, version: 4.8.3 }
+
+      - { name: kubernetes.core, version: 6.5.0 }
+      - { name: containers.podman, version: 1.16.3 }
+      - { name: community.docker, version: 5.0.3 }
+      - { name: hashicorp.vault, version: 1.1.0 }
+  python: 
+    - pkgconfig
+    - passlib
+    - jmespath
+    - hvac
+    - paramiko 
+    - pyOpenSSL 
+    - netaddr 
+    - lxml
+    - cryptography
+    - firewall
+
+  system:
+    - unzip [platform:rhel-9]
+  exclude:
+    system:
+      - openshift-clients
+
+additional_build_files:
+  - src: ansible.cfg
+    dest: configs
+
+additional_build_steps:
+  prepend_base:
+    - RUN microdnf -y install python3 python3-pip unzip
+
+  prepend_galaxy:
+    # Copy ansible.cfg from build directory to EE
+    - COPY _build/configs/ansible.cfg /etc/ansible/ansible.cfg
+
+  prepend_final:
+    - RUN /usr/bin/microdnf install -y yum-utils
+    - RUN yum-config-manager --add-repo https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo
+    - RUN /usr/bin/microdnf install -y terraform
+
+options:
+  package_manager_path: /usr/bin/microdnf
+  tags:
+      - quay.io/jerrycorum/homelab_ee:1.20
