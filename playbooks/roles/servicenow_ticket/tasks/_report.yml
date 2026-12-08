@@ -17,7 +17,8 @@
     __servicenow_ticket_all_hosts: >-
       {{ (servicenow_ticket_os_results.keys() | list)
          | union(servicenow_ticket_app_results.keys() | list)
-         | union(servicenow_ticket_reboot_results.keys() | list) | sort }}
+         | union(servicenow_ticket_reboot_results.keys() | list)
+         | union(servicenow_ticket_patch_results.keys() | list) | sort }}
 
 - name: report | Set outcome
   ansible.builtin.set_fact:

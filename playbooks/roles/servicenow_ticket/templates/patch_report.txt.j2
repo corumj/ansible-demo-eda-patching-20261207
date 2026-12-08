@@ -13,6 +13,7 @@ Why the ticket was not resolved:
 {%   set os = servicenow_ticket_os_results[host] | default({}) %}
 {%   set app = servicenow_ticket_app_results[host] | default({}) %}
 {%   set rb = servicenow_ticket_reboot_results[host] | default({}) %}
+{%   set pkgs = (servicenow_ticket_patch_results[host] | default({}))['changed_packages'] | default(none) %}
 
 == {{ host }} ==
   OS health:   {{ ('PASSED' if os['passed'] else 'FAILED') ~ ' (' ~ os['warnings'] | default([]) | length ~ ' warning(s))' if os else 'not run' }}
@@ -26,6 +27,9 @@ Why the ticket was not resolved:
 {%   else %}
   Reboot:      not required (kernel {{ rb['kernel_after'] }})
 {%   endif %}
+{#   Count only: the full package list lives in the AAP job output, so the
+     ticket never carries a partial (truncated) list. #}
+  Packages:    {{ 'not reported' if pkgs is none else pkgs | length ~ ' changed' }}
 {%   set failures = os['failures'] | default([]) + app['failures'] | default([]) %}
 {%   set warnings = os['warnings'] | default([]) + app['warnings'] | default([]) %}
 {%   if failures | length > 0 %}

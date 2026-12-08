@@ -50,3 +50,6 @@ argument_specs:
       servicenow_ticket_reboot_results:
         type: dict
         description: Per-host reboot results. Defaults to reboot_results from set_stats.
+      servicenow_ticket_patch_results:
+        type: dict
+        description: Per-host changed packages. Defaults to patch_results from set_stats (updates.yml).

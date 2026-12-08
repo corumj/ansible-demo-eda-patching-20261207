@@ -9,7 +9,14 @@
     - name: print out triggering event from EDA  
       ansible.builtin.debug: 
         var: ansible_eda 
-      when: ansible_eda is defined 
+      when: ansible_eda is defined
+
+    - name: Gather installed packages before updating
+      ansible.builtin.package_facts:
+
+    - name: Save pre-update package list
+      ansible.builtin.set_fact:
+        patch_packages_before: "{{ ansible_facts['packages'] }}"
 
     - name: Check or Update with DNF
       ansible.builtin.dnf:
@@ -35,3 +42,43 @@
       ansible.builtin.debug:
         var: apt_result
       when: ansible_facts['os_family'] == "Debian"
+
+    # Comparing package_facts before and after works the same for dnf and apt,
+    # and catches new kernels installed alongside the running one.
+    - name: Gather installed packages after updating
+      ansible.builtin.package_facts:
+
+    - name: Save post-update package list
+      ansible.builtin.set_fact:
+        patch_packages_after: "{{ ansible_facts['packages'] }}"
+
+    - name: Work out which packages changed
+      ansible.builtin.set_fact:
+        patch_package_changes: >-
+          {%- set ns = namespace(changes=[]) -%}
+          {%- for name in (patch_packages_before.keys() | list) | union(patch_packages_after.keys() | list) | sort -%}
+            {%- set before = patch_packages_before[name] | default([]) | map(attribute='version')
+                  | zip(patch_packages_before[name] | default([]) | map(attribute='release', default=''))
+                  | map('join', '-') | map('regex_replace', '-$', '') | list -%}
+            {%- set after = patch_packages_after[name] | default([]) | map(attribute='version')
+                  | zip(patch_packages_after[name] | default([]) | map(attribute='release', default=''))
+                  | map('join', '-') | map('regex_replace', '-$', '') | list -%}
+            {%- if before | sort != after | sort -%}
+              {%- set ns.changes = ns.changes + [{
+                    'name': name,
+                    'before': (before | difference(after) or before or ['not installed']) | join(', '),
+                    'after': (after | difference(before) or ['removed']) | join(', ')}] -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ ns.changes }}
+
+    - name: Show changed packages
+      ansible.builtin.debug:
+        msg: >-
+          {{ patch_package_changes | length }} package(s) changed:
+          {{ patch_package_changes | map(attribute='name') | join(', ') }}
+
+    - name: Publish changed packages for downstream workflow nodes
+      ansible.builtin.set_stats:
+        data:
+          patch_results: "{{ {inventory_hostname: {'changed_packages': patch_package_changes}} }}"

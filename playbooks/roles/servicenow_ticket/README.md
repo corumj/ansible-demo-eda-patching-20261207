@@ -31,8 +31,11 @@ both job templates.
 Otherwise the report starts with "Why the ticket was not resolved" and the
 incident stays in `servicenow_ticket_failed_state` (default `in_progress`).
 
-The report also includes reboot status from `reboot_results` (rebooted, pending,
-or not required) and every failure and warning for each host.
+The report also includes, for each host, the number of packages that changed
+(from `patch_results`, published by `updates.yml`; the full list is in the AAP
+job output, not the ticket), the reboot
+status from `reboot_results` (rebooted, pending, or not required), and every
+failure and warning.
 
 ## Variables
 
@@ -44,7 +47,7 @@ or not required) and every failure and warning for each host.
 | `servicenow_ticket_close_state` | `resolved` | State when everything passed |
 | `servicenow_ticket_close_code` | `Solved (Permanently)` | Close code when resolving |
 | `servicenow_ticket_failed_state` | `in_progress` | State when validation failed |
-| `servicenow_ticket_os_results` / `_app_results` / `_reboot_results` | the `set_stats` vars | Override to feed results from elsewhere |
+| `servicenow_ticket_os_results` / `_app_results` / `_reboot_results` / `_patch_results` | the `set_stats` vars | Override to feed results from elsewhere |
 
 ## Example
 

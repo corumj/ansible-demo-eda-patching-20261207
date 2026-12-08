@@ -28,3 +28,4 @@ servicenow_ticket_failed_state: in_progress
 servicenow_ticket_os_results: "{{ os_health_check_results | default({}) }}"
 servicenow_ticket_app_results: "{{ validate_apache_results | default({}) }}"
 servicenow_ticket_reboot_results: "{{ reboot_results | default({}) }}"
+servicenow_ticket_patch_results: "{{ patch_results | default({}) }}"
