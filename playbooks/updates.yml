@@ -1,0 +1,15 @@
+--- 
+- name: Check for updates and install them if requested 
+  hosts: all 
+
+  gather_facts: true # the package module will run this regardless, but be explicit
+
+  tasks:
+    - name: Use system package manager to check updates and apply them if requested 
+      ansible.builtin.package:
+        name: '*'
+        state: latest 
+      register: system_packages 
+
+    - debug: 
+        var: system_packages
