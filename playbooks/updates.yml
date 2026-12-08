@@ -6,6 +6,11 @@
   gather_facts: true # the package module will run this regardless, but be explicit
 
   tasks:
+    - name: print out triggering event from EDA  
+      ansible.builtin.debug: 
+        var: ansible_eda 
+      when: ansible_eda is defined 
+
     - name: Check or Update with DNF
       ansible.builtin.dnf:
         name: '*'
