@@ -1,0 +1,17 @@
+--- 
+- name: Install apache2 on Debian servers 
+  hosts: debian 
+  become: true 
+
+  gather_facts: false 
+  
+  tasks:
+    - name: Install apache2 
+      ansible.builtin.apt:
+        name: apache2 
+        state: present 
+
+    - name: ensure service is running 
+      ansible.builtin.service:
+        name: apache2 
+        state: started 
