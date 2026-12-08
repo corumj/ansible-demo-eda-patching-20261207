@@ -7,11 +7,14 @@ graph TD;
     A("Capture preupgrade baseline")
     B("List packages to upgrade")
     C{"Await Approval"}
+    T("Mark ServiceNow ticket in progress")
     D("Upgrade systems")
+    R{"Reboot if needed<br/>(survey: reboot_allowed)"}
     E("Validate OS")
     F("Validate Application")
-    G("Update ServiceNow Ticket")
-    A --> B --> C --> D --> E & F -->G
+    G("Close ServiceNow ticket with report")
+    A --> B --> C --> T --> D --> R --> E & F
+    E & F -- always --> G
 ```
 ## Demo Story
 Scenario: A vulnerability is detected on a Debian VM running on OpenShift Virtualization. Automatically initiate a controlled remediation workflow, patch the VM, and validate application health.
@@ -42,15 +45,36 @@ Scenario: A vulnerability is detected on a Debian VM running on OpenShift Virtua
 |---|---|---|
 | `playbooks/pre-upgrade-baseline.yml` | Before patching | Records running services and listening ports on each host |
 | `playbooks/updates.yml` | Patch | Applies updates with dnf/apt |
+| `playbooks/reboot-if-needed.yml` | After patching | Reboots hosts that need it, only when the survey allows it |
+| `playbooks/snow-ticket-in-progress.yml` | After approval | Sets the triggering incident to in progress with a work note |
 | `playbooks/post-upgrade-validate.yml` | After patching and reboot | OS health checks on all hosts, then Apache checks on `webservers` |
-| `playbooks/validate-apache.yml` | Optional | Apache checks only |
+| `playbooks/snow-ticket-close.yml` | Last (linked with **Always**) | Resolves the incident with the patching report, or adds the report and keeps it open if validation failed |
 
-Validation logic is in two roles:
+
+The logic is in four roles:
 
 - [`os_health_check`](playbooks/roles/os_health_check/README.md) covers the OS: reboot and kernel state, failed units, package DB, config drift, logs, disk, and regressions against the baseline. It doesn't depend on the application.
 - [`validate_apache`](playbooks/roles/validate_apache/README.md) covers the app: service, config syntax, port, and HTTP from the host and from the controller.
+- [`servicenow_ticket`](playbooks/roles/servicenow_ticket/README.md) updates the triggering incident. Its `in_progress` entry point runs after approval, and its `close` entry point resolves the incident with a report built from the other roles' results.
+- [`reboot_if_needed`](playbooks/roles/reboot_if_needed/README.md) checks whether a host needs a reboot, using the package manager signal and a kernel comparison. It reboots only when allowed, then confirms the reboot cleared the requirement.
 
-Both roles publish their results with `set_stats` (`os_health_check_results`, `validate_apache_results`), so a later workflow node can write them to the ticket.
+### Reboot survey
+
+Add [`playbooks/files/surveys/patching-workflow-survey.yml`](playbooks/files/surveys/patching-workflow-survey.yml) as the survey on the **workflow** job template, not on a single job template. That way its answers reach every node:
+
+| Variable | Used by | Effect |
+|---|---|---|
+| `reboot_allowed` (`yes`/`no`, default `no`) | `reboot-if-needed.yml` | Reboot hosts that need it, or leave them running and report the pending reboot |
+| | `post-upgrade-validate.yml` | `yes`: a host that still needs a reboot fails validation. `no`: it's only a warning |
+| `reboot_serial` (default `100%`) | `reboot-if-needed.yml` | How many hosts reboot at once, e.g. `1` or `25%` |
+
+When EDA launches the workflow, nobody is there to answer the survey, so the defaults apply (no reboot). To allow reboots for EDA-triggered runs, pass `reboot_allowed: "yes"` in the rulebook's `run_workflow_template` `extra_vars`.
+
+The OS, Apache and reboot roles publish their results with `set_stats` (`os_health_check_results`, `validate_apache_results`, `reboot_results`). AAP passes these to later workflow nodes, and `snow-ticket-close.yml` turns them into the ticket report.
+
+### EDA trigger
+
+`rulebooks/snow-incident.yml` watches the `incident` table with `timestamp_field: sys_created_on` and `sysparm_query: state=1`. It fires only for newly created incidents that are still New. The workflow's own updates (in progress, resolved) never re-trigger it.
 
 ## Requirements 
     - Ansible Automation Platform 2.6+ 
