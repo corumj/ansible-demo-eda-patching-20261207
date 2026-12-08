@@ -2,15 +2,23 @@
 - name: Check for updates and install them if requested 
   hosts: all 
   become: true 
-  
+
   gather_facts: true # the package module will run this regardless, but be explicit
 
   tasks:
-    - name: Use system package manager to check updates and apply them if requested 
-      ansible.builtin.package:
+    - name: Check or Update with DNF
+      ansible.builtin.dnf:
         name: '*'
         state: latest 
       register: system_packages 
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Check or Update with Apt 
+      ansible.builtin.apt:
+        name: '*'
+        state: latest 
+      register: system_packages 
+      when: ansible_facts['os_family'] == "Debian"
 
     - debug: 
         var: system_packages
