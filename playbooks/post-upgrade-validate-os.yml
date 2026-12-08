@@ -1,0 +1,8 @@
+---
+- name: Validate OS health after upgrade
+  hosts: all
+  become: true
+  gather_facts: false
+  roles:
+    - role: os_health_check
+      os_health_check_mode: verify

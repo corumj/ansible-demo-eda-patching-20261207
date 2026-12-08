@@ -1,0 +1,10 @@
+---
+# Run before patching: records running services and listening ports on each
+# host so post-upgrade-validate.yml can detect regressions.
+- name: Capture pre-upgrade baseline
+  hosts: all
+  become: true
+  gather_facts: false
+  roles:
+    - role: os_health_check
+      os_health_check_mode: capture

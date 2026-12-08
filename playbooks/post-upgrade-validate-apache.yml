@@ -1,0 +1,7 @@
+---
+- name: Validate Apache after upgrade
+  hosts: webservers
+  become: true
+  gather_facts: false
+  roles:
+    - role: validate_apache
