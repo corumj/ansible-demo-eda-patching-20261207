@@ -1,0 +1,28 @@
+---
+validate_apache_scheme: http
+validate_apache_port: 80
+validate_apache_path: /
+
+# Acceptable HTTP status codes.
+validate_apache_expected_status:
+  - 200
+
+# Optional string that must appear in the response body. Set this to something
+# your application serves; a 200 from a default welcome page proves little.
+validate_apache_expected_content: ""
+
+# Check from the host itself (localhost) and from the controller/EE.
+validate_apache_local_check: true
+validate_apache_remote_check: true
+validate_apache_remote_host: "{{ ansible_host | default(inventory_hostname) }}"
+validate_apache_validate_certs: true
+
+# Seconds to wait for the port and for each HTTP request.
+validate_apache_timeout: 30
+
+# Modules that must be loaded, e.g. [ssl, rewrite].
+validate_apache_required_modules: []
+
+# Lines of the Apache error log scanned for error-level entries.
+validate_apache_log_lines: 200
+validate_apache_log_errors_fatal: false

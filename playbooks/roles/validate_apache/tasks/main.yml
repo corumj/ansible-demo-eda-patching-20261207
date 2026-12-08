@@ -1,0 +1,42 @@
+---
+- name: Gather minimal facts
+  ansible.builtin.setup:
+    gather_subset: [min]
+  when: ansible_facts['os_family'] is not defined
+
+- name: Assert the platform is supported
+  ansible.builtin.assert:
+    that: ansible_facts['os_family'] in ['RedHat', 'Debian']
+    fail_msg: "validate_apache supports RedHat and Debian families, not {{ ansible_facts['os_family'] }}"
+    quiet: true
+
+- name: Set platform specific variables
+  ansible.builtin.include_vars: "{{ __validate_apache_vars_file }}"
+  loop:
+    - "{{ ansible_facts['os_family'] }}.yml"
+    - "{{ ansible_facts['distribution'] }}.yml"
+  vars:
+    __validate_apache_vars_file: "{{ role_path }}/vars/{{ item }}"
+  when: __validate_apache_vars_file is file
+
+# Checks record findings instead of failing immediately; report.yml fails
+# the host at the end so a single run shows everything that is wrong.
+- name: Initialize findings
+  ansible.builtin.set_fact:
+    __validate_apache_failures: []
+    __validate_apache_warnings: []
+
+- name: Service state
+  ansible.builtin.import_tasks: service.yml
+
+- name: Configuration
+  ansible.builtin.import_tasks: config.yml
+
+- name: HTTP checks
+  ansible.builtin.import_tasks: http.yml
+
+- name: Error log
+  ansible.builtin.import_tasks: logs.yml
+
+- name: Report
+  ansible.builtin.import_tasks: report.yml

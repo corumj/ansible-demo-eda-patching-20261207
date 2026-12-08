@@ -1,0 +1,39 @@
+---
+- name: packages | Check package database consistency
+  ansible.builtin.command:
+    argv: "{{ item }}"
+  loop: "{{ __os_health_check_pkgdb_cmds }}"
+  loop_control:
+    label: "{{ item | join(' ') }}"
+  register: __os_health_check_pkgdb
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: packages | Flag package database problems
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      '{{ item['item'] | join(' ') }}' reported problems:
+      {{ (item['stdout'] | default('') ~ ' ' ~ item['stderr'] | default('') ~ ' ' ~ item['msg'] | default('')) | trim | truncate(500) }}
+    __os_health_check_fatal: "{{ os_health_check_pkgdb_fatal }}"
+  loop: "{{ __os_health_check_pkgdb['results'] | rejectattr('rc', 'eq', 0) | list }}"
+  loop_control:
+    label: "{{ item['item'] | join(' ') }}"
+
+- name: packages | Find package config files that were not merged
+  ansible.builtin.find:
+    paths: "{{ os_health_check_unmerged_config_paths }}"
+    patterns: "{{ __os_health_check_unmerged_patterns }}"
+    recurse: true
+    hidden: true
+  register: __os_health_check_unmerged
+
+- name: packages | Flag unmerged config files
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      Package-provided config files need review:
+      {{ __os_health_check_unmerged['files'] | map(attribute='path') | sort | join(', ') }}
+    __os_health_check_fatal: "{{ os_health_check_unmerged_config_fatal }}"
+  when: __os_health_check_unmerged['matched'] > 0

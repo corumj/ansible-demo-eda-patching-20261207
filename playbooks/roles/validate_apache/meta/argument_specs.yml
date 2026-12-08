@@ -1,0 +1,60 @@
+---
+argument_specs:
+  main:
+    short_description: Validate Apache httpd health after an OS upgrade
+    options:
+      validate_apache_scheme:
+        type: str
+        choices: [http, https]
+        default: http
+        description: URL scheme for the HTTP checks.
+      validate_apache_port:
+        type: int
+        default: 80
+        description: Port Apache should listen on.
+      validate_apache_path:
+        type: str
+        default: /
+        description: URL path requested by the HTTP checks.
+      validate_apache_expected_status:
+        type: list
+        elements: int
+        default: [200]
+        description: Acceptable HTTP status codes.
+      validate_apache_expected_content:
+        type: str
+        default: ""
+        description: String that must appear in the response body; empty skips the content check.
+      validate_apache_local_check:
+        type: bool
+        default: true
+        description: Request the URL from the managed host itself.
+      validate_apache_remote_check:
+        type: bool
+        default: true
+        description: Request the URL from the controller / execution environment.
+      validate_apache_remote_host:
+        type: str
+        default: "{{ ansible_host | default(inventory_hostname) }}"
+        description: Hostname or IP used for the remote check.
+      validate_apache_validate_certs:
+        type: bool
+        default: true
+        description: Validate TLS certificates on the remote check.
+      validate_apache_timeout:
+        type: int
+        default: 30
+        description: Seconds to wait for the port and each HTTP request.
+      validate_apache_required_modules:
+        type: list
+        elements: str
+        default: []
+        description: Apache modules that must be loaded (e.g. ssl, rewrite).
+      validate_apache_log_lines:
+        type: int
+        default: 200
+        description: Number of error log lines to scan.
+      validate_apache_log_errors_fatal:
+        type: bool
+        default: false
+        description: Fail when error-level entries are found in the error log.

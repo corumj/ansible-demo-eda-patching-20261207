@@ -1,0 +1,87 @@
+---
+argument_specs:
+  main:
+    short_description: Capture a pre-upgrade baseline or verify OS health after an upgrade
+    options:
+      os_health_check_mode:
+        type: str
+        choices: [capture, verify]
+        default: verify
+        description: capture records a baseline; verify runs the post-upgrade checks.
+      os_health_check_baseline_file:
+        type: path
+        default: /var/lib/os_health_check/baseline.json
+        description: Baseline location on the managed host.
+      os_health_check_baseline_fatal:
+        type: bool
+        default: true
+        description: Fail when baseline services or ports are gone after the upgrade.
+      os_health_check_ignored_services:
+        type: list
+        elements: str
+        default: ['^user@', '^session-']
+        description: Regexes of service names ignored in the baseline comparison.
+      os_health_check_ignored_ports:
+        type: list
+        elements: int
+        default: []
+        description: TCP ports ignored in the baseline comparison.
+      os_health_check_reboot_fatal:
+        type: bool
+        default: true
+        description: Fail when a reboot is still required.
+      os_health_check_kernel_fatal:
+        type: bool
+        default: true
+        description: Fail when the running kernel is not the newest installed.
+      os_health_check_failed_units_fatal:
+        type: bool
+        default: true
+        description: Fail when systemd reports failed units.
+      os_health_check_ignored_failed_units:
+        type: list
+        elements: str
+        default: []
+        description: Regexes of failed unit names to ignore.
+      os_health_check_restart_fatal:
+        type: bool
+        default: false
+        description: Fail when services still use pre-upgrade libraries.
+      os_health_check_pkgdb_fatal:
+        type: bool
+        default: true
+        description: Fail when the package database is inconsistent.
+      os_health_check_unmerged_config_fatal:
+        type: bool
+        default: false
+        description: Fail when unmerged package config files exist.
+      os_health_check_unmerged_config_paths:
+        type: list
+        elements: path
+        default: [/etc]
+        description: Directories searched for unmerged package config files.
+      os_health_check_journal_error_threshold:
+        type: int
+        default: 0
+        description: Warn when more error-level journal messages than this are found.
+      os_health_check_journal_since:
+        type: str
+        default: ""
+        description: journalctl --since value; empty means since boot.
+      os_health_check_mac_denials_fatal:
+        type: bool
+        default: false
+        description: Fail when SELinux/AppArmor denials are found.
+      os_health_check_disk_paths:
+        type: list
+        elements: path
+        default: [/, /boot, /var]
+        description: Mount points checked for free space.
+      os_health_check_disk_min_free_percent:
+        type: int
+        default: 10
+        description: Minimum free space percentage per mount.
+      os_health_check_disk_fatal:
+        type: bool
+        default: true
+        description: Fail when a mount is below the free space minimum.

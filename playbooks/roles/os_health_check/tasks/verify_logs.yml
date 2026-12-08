@@ -1,0 +1,42 @@
+---
+- name: logs | Read error-level journal messages
+  ansible.builtin.command:
+    argv: >-
+      {{ ['journalctl', '-p', 'err', '-q', '--no-pager']
+         + (['--since', os_health_check_journal_since]
+            if os_health_check_journal_since | length > 0 else ['-b']) }}
+  register: __os_health_check_journal
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: logs | Flag journal errors
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      {{ __os_health_check_journal['stdout_lines'] | length }} error-level journal messages
+      {{ 'since ' ~ os_health_check_journal_since if os_health_check_journal_since else 'since boot' }}
+      (latest: {{ __os_health_check_journal['stdout_lines'][-3:] | join(' | ') | truncate(400) }})
+    __os_health_check_fatal: false
+  when: __os_health_check_journal['stdout_lines'] | default([]) | length > os_health_check_journal_error_threshold | int
+
+- name: logs | Look for denials since boot from {{ __os_health_check_mac_name }}
+  ansible.builtin.command:
+    argv: "{{ __os_health_check_mac_denial_cmd }}"
+  register: __os_health_check_mac
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: __os_health_check_mac_enabled | bool
+
+- name: logs | Flag denials from {{ __os_health_check_mac_name }}
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      {{ __os_health_check_mac_name }} denials found since boot; review with
+      '{{ __os_health_check_mac_denial_cmd | join(' ') }}'
+    __os_health_check_fatal: "{{ os_health_check_mac_denials_fatal }}"
+  when:
+    - __os_health_check_mac_enabled | bool
+    - __os_health_check_mac['rc'] | default(-1) == 0
+    - __os_health_check_mac['stdout'] | default('') | length > 0

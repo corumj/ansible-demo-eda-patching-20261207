@@ -1,0 +1,4 @@
+---
+__validate_apache_service: httpd
+__validate_apache_ctl: apachectl
+__validate_apache_error_log: /var/log/httpd/error_log

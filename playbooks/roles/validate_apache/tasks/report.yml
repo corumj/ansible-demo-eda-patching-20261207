@@ -1,0 +1,22 @@
+---
+- name: report | Summarize Apache validation
+  ansible.builtin.debug:
+    msg:
+      status: "{{ 'FAILED' if __validate_apache_failures | length > 0 else 'PASSED' }}"
+      failures: "{{ __validate_apache_failures }}"
+      warnings: "{{ __validate_apache_warnings }}"
+
+# Available to later workflow nodes (e.g. ServiceNow update) as extra vars.
+- name: report | Publish results for downstream workflow nodes
+  ansible.builtin.set_stats:
+    data: >-
+      {{ {'validate_apache_results': {inventory_hostname: {
+            'passed': __validate_apache_failures | length == 0,
+            'failures': __validate_apache_failures,
+            'warnings': __validate_apache_warnings}}} }}
+
+- name: report | Fail host when Apache validation did not pass
+  ansible.builtin.assert:
+    that: __validate_apache_failures | length == 0
+    fail_msg: "Apache validation failed: {{ __validate_apache_failures | join('; ') }}"
+    success_msg: "Apache validation passed with {{ __validate_apache_warnings | length }} warning(s)"

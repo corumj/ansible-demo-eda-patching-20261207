@@ -1,0 +1,47 @@
+---
+- name: config | Test Apache configuration syntax
+  ansible.builtin.command:
+    argv: ["{{ __validate_apache_ctl }}", configtest]
+  register: __validate_apache_configtest
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: __validate_apache_unit | length > 0
+
+- name: config | Flag invalid Apache configuration
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __validate_apache_finding: >-
+      Apache config test failed:
+      {{ (__validate_apache_configtest['stderr'] | default('') or __validate_apache_configtest['msg'] | default('')) | trim | truncate(500) }}
+    __validate_apache_fatal: true
+  when:
+    - __validate_apache_unit | length > 0
+    - __validate_apache_configtest['rc'] | default(-1) != 0
+
+- name: config | Check required modules
+  when:
+    - validate_apache_required_modules | length > 0
+    - __validate_apache_configtest['rc'] | default(-1) == 0
+  block:
+    - name: config | List loaded Apache modules
+      ansible.builtin.command:
+        argv: ["{{ __validate_apache_ctl }}", -M]
+      register: __validate_apache_modules
+      changed_when: false
+      check_mode: false
+
+    - name: config | Find missing modules
+      ansible.builtin.set_fact:
+        __validate_apache_missing_modules: >-
+          {{ validate_apache_required_modules
+             | map('regex_replace', '_module$', '') | map('regex_replace', '$', '_module')
+             | reject('in', __validate_apache_modules['stdout_lines'] | map('trim') | select | map('split') | map('first') | list)
+             | list }}
+
+    - name: config | Flag missing modules
+      ansible.builtin.include_tasks: _record.yml
+      vars:
+        __validate_apache_finding: "Required Apache modules not loaded: {{ __validate_apache_missing_modules | join(', ') }}"
+        __validate_apache_fatal: true
+      when: __validate_apache_missing_modules | length > 0

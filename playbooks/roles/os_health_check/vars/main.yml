@@ -1,0 +1,8 @@
+---
+# Combined regexes; '(?!)' never matches, so an empty ignore list ignores nothing.
+__os_health_check_ignored_services_regex: >-
+  {{ '(' ~ (os_health_check_ignored_services | join('|')) ~ ')'
+     if os_health_check_ignored_services | length > 0 else '(?!)' }}
+__os_health_check_ignored_units_regex: >-
+  {{ '(' ~ (os_health_check_ignored_failed_units | join('|')) ~ ')'
+     if os_health_check_ignored_failed_units | length > 0 else '(?!)' }}

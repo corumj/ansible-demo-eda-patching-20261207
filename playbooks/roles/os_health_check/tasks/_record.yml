@@ -1,0 +1,10 @@
+---
+# Expects __os_health_check_finding (str) and __os_health_check_fatal (bool).
+- name: record | {{ __os_health_check_finding | truncate(80) }}
+  ansible.builtin.set_fact:
+    __os_health_check_failures: >-
+      {{ __os_health_check_failures + [__os_health_check_finding]
+         if __os_health_check_fatal | bool else __os_health_check_failures }}
+    __os_health_check_warnings: >-
+      {{ __os_health_check_warnings + [__os_health_check_finding]
+         if not __os_health_check_fatal | bool else __os_health_check_warnings }}

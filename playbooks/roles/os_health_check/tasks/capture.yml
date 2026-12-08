@@ -1,0 +1,30 @@
+---
+- name: capture | Collect current state
+  ansible.builtin.include_tasks: _collect_state.yml
+
+- name: capture | Ensure baseline directory exists
+  ansible.builtin.file:
+    path: "{{ os_health_check_baseline_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: capture | Write baseline
+  ansible.builtin.copy:
+    dest: "{{ os_health_check_baseline_file }}"
+    content: >-
+      {{ __os_health_check_state
+         | combine({'captured_at': ansible_facts['date_time']['iso8601'],
+                    'kernel': ansible_facts['kernel']})
+         | to_nice_json }}
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: capture | Show baseline summary
+  ansible.builtin.debug:
+    msg: >-
+      Baseline saved to {{ os_health_check_baseline_file }}:
+      {{ __os_health_check_state['services'] | length }} running services,
+      listening TCP ports {{ __os_health_check_state['ports'] | join(', ') }}

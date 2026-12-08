@@ -1,0 +1,4 @@
+---
+__validate_apache_service: apache2
+__validate_apache_ctl: apache2ctl
+__validate_apache_error_log: /var/log/apache2/error.log

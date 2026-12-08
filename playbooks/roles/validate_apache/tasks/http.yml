@@ -1,0 +1,35 @@
+---
+- name: http | Wait for Apache to listen
+  block:
+    - name: http | Wait for port {{ validate_apache_port }}
+      ansible.builtin.wait_for:
+        port: "{{ validate_apache_port }}"
+        timeout: "{{ validate_apache_timeout }}"
+      check_mode: false
+  rescue:
+    - name: http | Flag closed port
+      ansible.builtin.include_tasks: _record.yml
+      vars:
+        __validate_apache_finding: "Nothing listening on port {{ validate_apache_port }} after {{ validate_apache_timeout }}s"
+        __validate_apache_fatal: true
+
+- name: http | Check from the host itself
+  ansible.builtin.include_tasks: _http_check.yml
+  vars:
+    __validate_apache_check_name: local
+    __validate_apache_url: "{{ validate_apache_scheme }}://localhost:{{ validate_apache_port }}{{ validate_apache_path }}"
+    __validate_apache_delegate_to: "{{ inventory_hostname }}"
+    # A localhost URL will never match the certificate name.
+    __validate_apache_certs: false
+  when: validate_apache_local_check | bool
+
+# Runs on the controller / execution environment, so it also catches
+# firewall or SELinux changes that block outside clients.
+- name: http | Check from the controller
+  ansible.builtin.include_tasks: _http_check.yml
+  vars:
+    __validate_apache_check_name: remote
+    __validate_apache_url: "{{ validate_apache_scheme }}://{{ validate_apache_remote_host }}:{{ validate_apache_port }}{{ validate_apache_path }}"
+    __validate_apache_delegate_to: localhost
+    __validate_apache_certs: "{{ validate_apache_validate_certs }}"
+  when: validate_apache_remote_check | bool

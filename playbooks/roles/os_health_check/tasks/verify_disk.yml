@@ -1,0 +1,15 @@
+---
+- name: disk | Flag low free space
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_free_pct: "{{ (item['size_available'] / item['size_total'] * 100) | round(1) }}"
+    __os_health_check_finding: >-
+      {{ item['mount'] }} has only {{ __os_health_check_free_pct }}% free
+      (minimum {{ os_health_check_disk_min_free_percent }}%)
+    __os_health_check_fatal: "{{ os_health_check_disk_fatal }}"
+  loop: >-
+    {{ ansible_facts['mounts'] | selectattr('mount', 'in', os_health_check_disk_paths)
+       | selectattr('size_total', 'gt', 0) | unique(attribute='mount') | list }}
+  loop_control:
+    label: "{{ item['mount'] }}"
+  when: __os_health_check_free_pct | float < os_health_check_disk_min_free_percent | float

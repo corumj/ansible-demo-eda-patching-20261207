@@ -1,0 +1,21 @@
+---
+- name: state | Gather service facts
+  ansible.builtin.service_facts:
+
+- name: state | List listening TCP sockets
+  ansible.builtin.command: ss -Htln
+  register: __os_health_check_ss
+  changed_when: false
+  check_mode: false
+
+- name: state | Build state snapshot
+  ansible.builtin.set_fact:
+    __os_health_check_state:
+      services: >-
+        {{ ansible_facts['services'] | dict2items
+           | selectattr('value.state', 'eq', 'running')
+           | map(attribute='key') | sort }}
+      ports: >-
+        {{ __os_health_check_ss['stdout_lines'] | map('split') | map(attribute='3')
+           | map('regex_replace', '^.*:', '')
+           | select('match', '^[0-9]+$') | unique | sort }}

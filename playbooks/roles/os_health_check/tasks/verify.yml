@@ -1,0 +1,25 @@
+---
+# Every check records findings instead of failing immediately, so one run
+# reports everything that is wrong. report.yml fails the host at the end.
+- name: verify | Initialize findings
+  ansible.builtin.set_fact:
+    __os_health_check_failures: []
+    __os_health_check_warnings: []
+
+- name: verify | Reboot, kernel, systemd and service restarts
+  ansible.builtin.import_tasks: verify_system.yml
+
+- name: verify | Package database and config files
+  ansible.builtin.import_tasks: verify_packages.yml
+
+- name: verify | Journal and SELinux/AppArmor
+  ansible.builtin.import_tasks: verify_logs.yml
+
+- name: verify | Disk space
+  ansible.builtin.import_tasks: verify_disk.yml
+
+- name: verify | Compare with pre-upgrade baseline
+  ansible.builtin.import_tasks: verify_baseline.yml
+
+- name: verify | Report
+  ansible.builtin.import_tasks: report.yml

@@ -1,0 +1,23 @@
+---
+# rc 1 means /run/reboot-required exists.
+__os_health_check_reboot_cmd: [test, '!', -e, /run/reboot-required]
+__os_health_check_reboot_pattern: ''
+
+# Requires the needrestart package; skipped with a warning if missing.
+__os_health_check_restart_cmd: [needrestart, -b, -r, l]
+__os_health_check_restart_regex: '^NEEDRESTART-SVC: (\S+)$'
+
+__os_health_check_pkgdb_cmds:
+  - [dpkg, --audit]
+  - [apt-get, check]
+
+__os_health_check_unmerged_patterns:
+  - '*.dpkg-dist'
+  - '*.dpkg-new'
+  - '*.ucf-dist'
+  - '*.ucf-new'
+
+__os_health_check_mac_name: AppArmor
+__os_health_check_mac_enabled: "{{ ansible_facts['apparmor']['status'] | default('disabled') == 'enabled' }}"
+# rc 0 = denials found, rc 1 = none
+__os_health_check_mac_denial_cmd: [journalctl, -k, -b, -q, --no-pager, '--grep=apparmor="DENIED"']

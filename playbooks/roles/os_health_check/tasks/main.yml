@@ -1,0 +1,26 @@
+---
+# Always gather fresh facts: cached facts (fact_caching) would report the
+# pre-reboot kernel and stale disk usage.
+- name: Gather current facts
+  ansible.builtin.setup:
+    gather_subset:
+      - min
+      - hardware
+
+- name: Assert the platform is supported
+  ansible.builtin.assert:
+    that: ansible_facts['os_family'] in ['RedHat', 'Debian']
+    fail_msg: "os_health_check supports RedHat and Debian families, not {{ ansible_facts['os_family'] }}"
+    quiet: true
+
+- name: Set platform specific variables
+  ansible.builtin.include_vars: "{{ __os_health_check_vars_file }}"
+  loop:
+    - "{{ ansible_facts['os_family'] }}.yml"
+    - "{{ ansible_facts['distribution'] }}.yml"
+  vars:
+    __os_health_check_vars_file: "{{ role_path }}/vars/{{ item }}"
+  when: __os_health_check_vars_file is file
+
+- name: Run checks for mode {{ os_health_check_mode }}
+  ansible.builtin.include_tasks: "{{ os_health_check_mode }}.yml"

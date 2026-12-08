@@ -1,0 +1,31 @@
+---
+# Expects __validate_apache_check_name, __validate_apache_url,
+# __validate_apache_delegate_to and __validate_apache_certs.
+- name: http | Run HTTP check {{ __validate_apache_check_name }}
+  block:
+    - name: http | Request {{ __validate_apache_url }}
+      ansible.builtin.uri:
+        url: "{{ __validate_apache_url }}"
+        status_code: "{{ validate_apache_expected_status }}"
+        return_content: "{{ validate_apache_expected_content | length > 0 }}"
+        validate_certs: "{{ __validate_apache_certs }}"
+        timeout: "{{ validate_apache_timeout }}"
+      delegate_to: "{{ __validate_apache_delegate_to }}"
+      become: false
+      check_mode: false
+      register: __validate_apache_http
+      failed_when: >-
+        __validate_apache_http['status'] | default(-1) not in validate_apache_expected_status
+        or (validate_apache_expected_content | length > 0
+            and validate_apache_expected_content not in __validate_apache_http['content'] | default(''))
+  rescue:
+    - name: http | Flag failed HTTP check {{ __validate_apache_check_name }}
+      ansible.builtin.include_tasks: _record.yml
+      vars:
+        __validate_apache_status: "{{ ansible_failed_result['status'] | default(-1) }}"
+        __validate_apache_finding: >-
+          {{ __validate_apache_check_name | capitalize }} HTTP check of {{ __validate_apache_url }} failed:
+          {% if __validate_apache_status | int in validate_apache_expected_status %}expected content
+          '{{ validate_apache_expected_content }}' not found{% else %}status {{ __validate_apache_status }}
+          {{ ansible_failed_result['msg'] | default('') | truncate(200) }}{% endif %}
+        __validate_apache_fatal: true

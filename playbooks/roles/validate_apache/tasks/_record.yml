@@ -1,0 +1,10 @@
+---
+# Expects __validate_apache_finding (str) and __validate_apache_fatal (bool).
+- name: record | {{ __validate_apache_finding | truncate(80) }}
+  ansible.builtin.set_fact:
+    __validate_apache_failures: >-
+      {{ __validate_apache_failures + [__validate_apache_finding]
+         if __validate_apache_fatal | bool else __validate_apache_failures }}
+    __validate_apache_warnings: >-
+      {{ __validate_apache_warnings + [__validate_apache_finding]
+         if not __validate_apache_fatal | bool else __validate_apache_warnings }}

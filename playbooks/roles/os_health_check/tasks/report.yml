@@ -1,0 +1,22 @@
+---
+- name: report | Summarize OS health check
+  ansible.builtin.debug:
+    msg:
+      status: "{{ 'FAILED' if __os_health_check_failures | length > 0 else 'PASSED' }}"
+      failures: "{{ __os_health_check_failures }}"
+      warnings: "{{ __os_health_check_warnings }}"
+
+# Available to later workflow nodes (e.g. ServiceNow update) as extra vars.
+- name: report | Publish results for downstream workflow nodes
+  ansible.builtin.set_stats:
+    data: >-
+      {{ {'os_health_check_results': {inventory_hostname: {
+            'passed': __os_health_check_failures | length == 0,
+            'failures': __os_health_check_failures,
+            'warnings': __os_health_check_warnings}}} }}
+
+- name: report | Fail host when OS health checks did not pass
+  ansible.builtin.assert:
+    that: __os_health_check_failures | length == 0
+    fail_msg: "OS health check failed: {{ __os_health_check_failures | join('; ') }}"
+    success_msg: "OS health check passed with {{ __os_health_check_warnings | length }} warning(s)"

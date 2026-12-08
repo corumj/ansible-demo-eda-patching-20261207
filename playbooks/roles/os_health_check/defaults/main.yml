@@ -1,0 +1,58 @@
+---
+# capture = record a pre-upgrade baseline on each host
+# verify  = run post-upgrade checks (and compare against the baseline)
+os_health_check_mode: verify
+
+# Baseline is stored on the managed host so it survives between AAP jobs.
+os_health_check_baseline_file: /var/lib/os_health_check/baseline.json
+
+# Fail when something that was running/listening before the upgrade is gone.
+os_health_check_baseline_fatal: true
+
+# Regexes of service names to ignore when comparing to the baseline.
+os_health_check_ignored_services:
+  - '^user@'
+  - '^session-'
+
+# TCP ports to ignore when comparing to the baseline (e.g. random RPC ports).
+os_health_check_ignored_ports: []
+
+# Fail when the host still needs a reboot to finish applying updates.
+os_health_check_reboot_fatal: true
+
+# Fail when the running kernel is not the newest installed kernel.
+os_health_check_kernel_fatal: true
+
+# Fail when systemd has failed units.
+os_health_check_failed_units_fatal: true
+
+# Regexes of systemd unit names to ignore when looking for failed units.
+os_health_check_ignored_failed_units: []
+
+# Fail when services are still running against replaced libraries.
+os_health_check_restart_fatal: false
+
+# Fail when the package database reports broken/half-configured packages.
+os_health_check_pkgdb_fatal: true
+
+# Fail when *.rpmnew / *.dpkg-dist style files are present.
+os_health_check_unmerged_config_fatal: false
+os_health_check_unmerged_config_paths:
+  - /etc
+
+# Warn when more than this many error-level journal messages are found.
+os_health_check_journal_error_threshold: 0
+
+# journalctl --since value (e.g. "1 hour ago"); empty means "since boot".
+os_health_check_journal_since: ""
+
+# Fail when SELinux/AppArmor denials are found since boot.
+os_health_check_mac_denials_fatal: false
+
+# Mount points to check for free space.
+os_health_check_disk_paths:
+  - /
+  - /boot
+  - /var
+os_health_check_disk_min_free_percent: 10
+os_health_check_disk_fatal: true

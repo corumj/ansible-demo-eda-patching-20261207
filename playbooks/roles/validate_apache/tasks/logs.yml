@@ -1,0 +1,24 @@
+---
+- name: logs | Read recent Apache error log entries
+  ansible.builtin.command:
+    argv: [tail, -n, "{{ validate_apache_log_lines }}", "{{ __validate_apache_error_log }}"]
+  register: __validate_apache_log
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: logs | Find error-level entries
+  ansible.builtin.set_fact:
+    __validate_apache_log_errors: >-
+      {{ __validate_apache_log['stdout_lines'] | default([])
+         | select('search', ':(error|crit|alert|emerg)[]]') | list }}
+
+- name: logs | Flag Apache error log entries
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __validate_apache_finding: >-
+      {{ __validate_apache_log_errors | length }} error-level entries in the last
+      {{ validate_apache_log_lines }} lines of {{ __validate_apache_error_log }}
+      (latest: {{ __validate_apache_log_errors | last | truncate(300) }})
+    __validate_apache_fatal: "{{ validate_apache_log_errors_fatal }}"
+  when: __validate_apache_log_errors | length > 0

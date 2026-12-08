@@ -1,0 +1,32 @@
+---
+- name: service | Gather service facts
+  ansible.builtin.service_facts:
+
+- name: service | Look up Apache unit
+  ansible.builtin.set_fact:
+    __validate_apache_unit: "{{ ansible_facts['services'][__validate_apache_service ~ '.service'] | default({}) }}"
+
+- name: service | Flag missing Apache service
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __validate_apache_finding: "{{ __validate_apache_service }} service is not installed"
+    __validate_apache_fatal: true
+  when: __validate_apache_unit | length == 0
+
+- name: service | Flag Apache not running
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __validate_apache_finding: "{{ __validate_apache_service }} is {{ __validate_apache_unit['state'] }}, expected running"
+    __validate_apache_fatal: true
+  when:
+    - __validate_apache_unit | length > 0
+    - __validate_apache_unit['state'] != 'running'
+
+- name: service | Flag Apache not enabled at boot
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __validate_apache_finding: "{{ __validate_apache_service }} is {{ __validate_apache_unit['status'] }} at boot, expected enabled"
+    __validate_apache_fatal: true
+  when:
+    - __validate_apache_unit | length > 0
+    - __validate_apache_unit['status'] | default('unknown') != 'enabled'

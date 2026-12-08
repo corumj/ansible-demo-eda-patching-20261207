@@ -1,0 +1,117 @@
+---
+- name: system | Check whether a reboot is required
+  ansible.builtin.command:
+    argv: "{{ __os_health_check_reboot_cmd }}"
+  register: __os_health_check_reboot
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: system | Evaluate reboot status
+  ansible.builtin.set_fact:
+    __os_health_check_reboot_needed: >-
+      {{ __os_health_check_reboot['rc'] | default(-1) == 1
+         and (__os_health_check_reboot_pattern | length == 0
+              or __os_health_check_reboot['stdout'] | default('') is search(__os_health_check_reboot_pattern)) }}
+
+- name: system | Flag pending reboot
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: Host requires a reboot to finish applying updates
+    __os_health_check_fatal: "{{ os_health_check_reboot_fatal }}"
+  when: __os_health_check_reboot_needed | bool
+
+- name: system | Flag unknown reboot status
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      Could not determine reboot status with '{{ __os_health_check_reboot_cmd | join(' ') }}':
+      {{ (__os_health_check_reboot['stderr'] | default('') or __os_health_check_reboot['msg'] | default('')) | trim | truncate(200) }}
+    __os_health_check_fatal: false
+  when:
+    - not __os_health_check_reboot_needed | bool
+    - __os_health_check_reboot['rc'] | default(-1) != 0
+
+- name: system | Get running kernel
+  ansible.builtin.command: uname -r
+  register: __os_health_check_uname
+  changed_when: false
+  check_mode: false
+
+- name: system | Find installed kernels
+  ansible.builtin.find:
+    paths: /boot
+    patterns: vmlinuz-*
+  register: __os_health_check_kernels
+
+- name: system | Determine newest installed kernel
+  ansible.builtin.set_fact:
+    __os_health_check_newest_kernel: >-
+      {{ __os_health_check_kernels['files'] | map(attribute='path') | map('basename')
+         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue')
+         | community.general.version_sort | last | default('') }}
+
+- name: system | Flag outdated running kernel
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      Running kernel {{ __os_health_check_uname['stdout'] }} but newest installed
+      is {{ __os_health_check_newest_kernel }}
+    __os_health_check_fatal: "{{ os_health_check_kernel_fatal }}"
+  when:
+    - __os_health_check_newest_kernel | length > 0
+    - __os_health_check_newest_kernel != __os_health_check_uname['stdout']
+
+- name: system | List failed systemd units
+  ansible.builtin.command: systemctl list-units --state=failed --no-legend --plain  # noqa: command-instead-of-module
+  register: __os_health_check_failed
+  changed_when: false
+  check_mode: false
+
+- name: system | Filter failed units
+  ansible.builtin.set_fact:
+    __os_health_check_failed_units: >-
+      {{ __os_health_check_failed['stdout_lines'] | select | map('split') | map('first')
+         | reject('match', __os_health_check_ignored_units_regex) | list }}
+
+- name: system | Flag failed units
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: "Failed systemd units: {{ __os_health_check_failed_units | join(', ') }}"
+    __os_health_check_fatal: "{{ os_health_check_failed_units_fatal }}"
+  when: __os_health_check_failed_units | length > 0
+
+- name: system | Find services using replaced libraries
+  ansible.builtin.command:
+    argv: "{{ __os_health_check_restart_cmd }}"
+  register: __os_health_check_restart
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: system | Parse services needing restart
+  ansible.builtin.set_fact:
+    __os_health_check_stale_services: >-
+      {{ __os_health_check_restart['stdout'] | default('')
+         | regex_findall(__os_health_check_restart_regex, multiline=True)
+         | unique | list }}
+
+- name: system | Flag services needing restart
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      Services still using pre-upgrade libraries (restart them):
+      {{ __os_health_check_stale_services | join(', ') }}
+    __os_health_check_fatal: "{{ os_health_check_restart_fatal }}"
+  when:
+    - __os_health_check_restart['rc'] | default(-1) == 0
+    - __os_health_check_stale_services | length > 0
+
+- name: system | Flag unavailable restart check
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      Skipped services-needing-restart check; '{{ __os_health_check_restart_cmd | first }}'
+      is unavailable or failed (rc={{ __os_health_check_restart['rc'] | default('n/a') }})
+    __os_health_check_fatal: false
+  when: __os_health_check_restart['rc'] | default(-1) != 0

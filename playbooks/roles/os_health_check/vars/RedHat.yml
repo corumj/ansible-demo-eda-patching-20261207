@@ -1,0 +1,21 @@
+---
+# rc 1 + matching stdout means a reboot is needed (requires dnf-plugins-core).
+__os_health_check_reboot_cmd: [dnf, needs-restarting, -r]
+__os_health_check_reboot_pattern: 'Reboot is required'
+
+# Lists services still using replaced files, one unit per line.
+__os_health_check_restart_cmd: [dnf, needs-restarting, -s]
+__os_health_check_restart_regex: '^(\S+\.service)$'
+
+__os_health_check_pkgdb_cmds:
+  - [dnf, check]
+
+__os_health_check_unmerged_patterns:
+  - '*.rpmnew'
+  - '*.rpmsave'
+  - '*.rpmorig'
+
+__os_health_check_mac_name: SELinux
+__os_health_check_mac_enabled: "{{ ansible_facts['selinux']['status'] | default('disabled') == 'enabled' }}"
+# rc 0 = denials found, rc 1 = none
+__os_health_check_mac_denial_cmd: [ausearch, -m, 'avc,user_avc', -ts, boot, -i]

@@ -1,0 +1,62 @@
+---
+- name: baseline | Check for a saved baseline
+  ansible.builtin.stat:
+    path: "{{ os_health_check_baseline_file }}"
+  register: __os_health_check_baseline_stat
+
+- name: baseline | Flag missing baseline
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      No baseline at {{ os_health_check_baseline_file }}; run with
+      os_health_check_mode=capture before upgrading to enable regression checks
+    __os_health_check_fatal: false
+  when: not __os_health_check_baseline_stat['stat']['exists']
+
+- name: baseline | Compare current state with baseline
+  when: __os_health_check_baseline_stat['stat']['exists']
+  block:
+    - name: baseline | Read baseline
+      ansible.builtin.slurp:
+        src: "{{ os_health_check_baseline_file }}"
+      register: __os_health_check_baseline_raw
+
+    - name: baseline | Collect current state
+      ansible.builtin.include_tasks: _collect_state.yml
+
+    - name: baseline | Compute regressions
+      ansible.builtin.set_fact:
+        __os_health_check_baseline: "{{ __os_health_check_baseline_raw['content'] | b64decode | from_json }}"
+        __os_health_check_missing_services: >-
+          {{ (__os_health_check_baseline_raw['content'] | b64decode | from_json)['services']
+             | difference(__os_health_check_state['services'])
+             | reject('match', __os_health_check_ignored_services_regex) | list }}
+        __os_health_check_missing_ports: >-
+          {{ (__os_health_check_baseline_raw['content'] | b64decode | from_json)['ports']
+             | difference(__os_health_check_state['ports'])
+             | difference(os_health_check_ignored_ports | map('string') | list) | list }}
+
+    - name: baseline | Show baseline details
+      ansible.builtin.debug:
+        msg: >-
+          Baseline captured {{ __os_health_check_baseline['captured_at'] | default('unknown') }}
+          on kernel {{ __os_health_check_baseline['kernel'] | default('unknown') }}
+        verbosity: 1
+
+    - name: baseline | Flag services that stopped
+      ansible.builtin.include_tasks: _record.yml
+      vars:
+        __os_health_check_finding: >-
+          Services running before the upgrade are not running now:
+          {{ __os_health_check_missing_services | join(', ') }}
+        __os_health_check_fatal: "{{ os_health_check_baseline_fatal }}"
+      when: __os_health_check_missing_services | length > 0
+
+    - name: baseline | Flag ports no longer listening
+      ansible.builtin.include_tasks: _record.yml
+      vars:
+        __os_health_check_finding: >-
+          TCP ports listening before the upgrade are not listening now:
+          {{ __os_health_check_missing_ports | join(', ') }}
+        __os_health_check_fatal: "{{ os_health_check_baseline_fatal }}"
+      when: __os_health_check_missing_ports | length > 0
