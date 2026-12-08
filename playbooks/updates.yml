@@ -10,6 +10,7 @@
       ansible.builtin.dnf:
         name: '*'
         state: latest 
+        best: false
       register: system_packages 
       when: ansible_facts['os_family'] == "RedHat"
 
