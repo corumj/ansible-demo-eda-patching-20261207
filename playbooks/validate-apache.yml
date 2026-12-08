@@ -1,0 +1,14 @@
+--- 
+- name: Validate apacke services after upgrade 
+  hosts: all 
+  become: true
+
+  gather_facts: false 
+  
+  tasks: 
+    - name: Get service status 
+      ansible.builtin.service_facts:
+      register: service_facts 
+
+    - debug:
+        var: service_facts    
