@@ -1,0 +1,89 @@
+---
+- name: Configure standard Debian repositories (Debian 11, 12 and 13)
+  hosts: debian
+  become: true
+  gather_facts: true
+
+  vars:
+    debian_repos_mirror: "http://deb.debian.org/debian"
+    debian_repos_security_mirror: "http://security.debian.org/debian-security"
+    # Releases this playbook will configure. Hosts on any other release are skipped.
+    # Add new releases here (e.g. forky) as they ship.
+    debian_repos_supported_releases:
+      - bookworm  # 12
+      - trixie    # 13
+    debian_repos_components:
+      - main
+      - contrib
+      - non-free
+      - non-free-firmware
+    debian_repos_types:
+      - deb
+      # - deb-src
+    debian_repos_keyring: /usr/share/keyrings/debian-archive-keyring.gpg
+
+    debian_repos_release: "{{ ansible_facts['distribution_release'] }}"
+    # non-free-firmware was split out of non-free in Debian 12 and does not exist before then.
+    debian_repos_effective_components: >-
+      {{ debian_repos_components
+         if ansible_facts['distribution_major_version'] | int >= 12
+         else debian_repos_components | difference(['non-free-firmware']) }}
+
+  handlers:
+    - name: Refresh apt cache
+      ansible.builtin.apt:
+        update_cache: true
+
+  tasks:
+    - name: Skip hosts that are not a supported Debian release
+      ansible.builtin.meta: end_host
+      when: >-
+        ansible_facts['distribution'] != "Debian" or
+        debian_repos_release not in debian_repos_supported_releases
+
+    - name: Ensure the Debian archive keyring and deb822 module dependency are installed
+      ansible.builtin.apt:
+        name:
+          - debian-archive-keyring
+          - python3-debian
+        state: present
+
+    - name: Configure main and updates repositories
+      ansible.builtin.deb822_repository:
+        name: debian
+        types: "{{ debian_repos_types }}"
+        uris: "{{ debian_repos_mirror }}"
+        suites:
+          - "{{ debian_repos_release }}"
+          - "{{ debian_repos_release }}-updates"
+        components: "{{ debian_repos_effective_components }}"
+        signed_by: "{{ debian_repos_keyring }}"
+        state: present
+      notify: Refresh apt cache
+
+    - name: Configure security repository
+      ansible.builtin.deb822_repository:
+        name: debian-security
+        types: "{{ debian_repos_types }}"
+        uris: "{{ debian_repos_security_mirror }}"
+        suites:
+          - "{{ debian_repos_release }}-security"
+        components: "{{ debian_repos_effective_components }}"
+        signed_by: "{{ debian_repos_keyring }}"
+        state: present
+      notify: Refresh apt cache
+
+    # Avoid duplicate-source warnings from a legacy one-line-style sources.list.
+    # The original file is backed up alongside it before being emptied.
+    - name: Clear legacy /etc/apt/sources.list
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list
+        content: "# Repositories are managed in /etc/apt/sources.list.d/*.sources\n"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Refresh apt cache
+
+    - name: Apply apt cache refresh now
+      ansible.builtin.meta: flush_handlers
