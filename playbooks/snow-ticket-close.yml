@@ -1,0 +1,14 @@
+---
+# Final workflow node. Link it with "Always" from the validation nodes so it
+# runs even when validation fails. It resolves the incident with the report
+# when every check passed; otherwise it adds the report as a work note and
+# leaves the incident open.
+- name: Close ServiceNow ticket with patching report
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Update the ticket
+      ansible.builtin.import_role:
+        name: servicenow_ticket
+        tasks_from: close

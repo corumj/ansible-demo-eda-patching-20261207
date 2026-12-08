@@ -1,0 +1,30 @@
+---
+- name: close | Identify the ticket
+  ansible.builtin.import_tasks: _identify.yml
+
+- name: close | Evaluate results and render report
+  ansible.builtin.import_tasks: _report.yml
+
+- name: close | Resolve the incident  # noqa: args[module] (host comes from SN_HOST)
+  servicenow.itsm.incident:
+    sys_id: "{{ __servicenow_ticket['sys_id'] }}"
+    state: "{{ servicenow_ticket_close_state }}"
+    close_code: "{{ servicenow_ticket_close_code }}"
+    close_notes: "{{ __servicenow_ticket_report }}"
+  when: __servicenow_ticket_passed | bool
+
+- name: close | Add report and keep the incident open  # noqa: args[module] (host comes from SN_HOST)
+  servicenow.itsm.incident:
+    sys_id: "{{ __servicenow_ticket['sys_id'] }}"
+    state: "{{ servicenow_ticket_failed_state }}"
+    other:
+      work_notes: "{{ __servicenow_ticket_report }}"
+  when: not __servicenow_ticket_passed | bool
+
+- name: close | Publish ticket outcome
+  ansible.builtin.set_stats:
+    data:
+      servicenow_ticket_outcome:
+        number: "{{ __servicenow_ticket['number'] }}"
+        resolved: "{{ __servicenow_ticket_passed | bool }}"
+        problems: "{{ __servicenow_ticket_problems }}"

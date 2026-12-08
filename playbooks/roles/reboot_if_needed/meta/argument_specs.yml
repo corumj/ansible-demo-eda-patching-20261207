@@ -1,0 +1,29 @@
+---
+argument_specs:
+  main:
+    short_description: Reboot a host after patching only when needed and allowed
+    options:
+      reboot_if_needed_allowed:
+        type: bool
+        default: false
+        description: Whether the host may be rebooted.
+      reboot_if_needed_fail_when_pending:
+        type: bool
+        default: false
+        description: Fail the host when a reboot is needed but not allowed.
+      reboot_if_needed_timeout:
+        type: int
+        default: 900
+        description: Seconds to wait for the host to come back.
+      reboot_if_needed_post_reboot_delay:
+        type: int
+        default: 10
+        description: Seconds to wait after the host comes back.
+      reboot_if_needed_msg:
+        type: str
+        default: Rebooting to complete patching (initiated by Ansible)
+        description: Message broadcast to logged-in users.
+      reboot_if_needed_verify:
+        type: bool
+        default: true
+        description: Fail when the host still needs a reboot after rebooting.

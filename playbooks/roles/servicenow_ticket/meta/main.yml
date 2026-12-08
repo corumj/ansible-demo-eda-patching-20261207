@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Jerry Corum
+  description: Update the ServiceNow incident that triggered the patching workflow
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions: [all]
+dependencies: []

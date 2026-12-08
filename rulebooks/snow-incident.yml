@@ -5,14 +5,20 @@
   ## Define our source for events
 
   sources:
-    - name: Watch for new or updated incidents
+    # Only NEW incidents: filtering on sys_created_on (instead of the default
+    # sys_updated_on) means updates made by the patching workflow, e.g.
+    # setting the ticket in progress or resolving it, never re-trigger it.
+    - name: Watch for new incidents
       servicenow.itsm.records:
         instance:
           host: "{{ sn_instance }}"
           api_key: "{{ sn_api_key }}"
         table: incident
+        timestamp_field: sys_created_on
+        # Second guard: only incidents still in the New state (1).
+        sysparm_query: state=1
         interval: 30
-        timezone: America/Phoenix 
+        timezone: America/Phoenix
 
   rules:
     - name: Say Hello

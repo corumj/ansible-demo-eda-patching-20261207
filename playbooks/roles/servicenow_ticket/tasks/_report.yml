@@ -1,0 +1,32 @@
+---
+# Sets __servicenow_ticket_passed, __servicenow_ticket_problems and
+# __servicenow_ticket_report. Makes no API calls.
+# Only resolve with evidence: every host needs passing OS and app results.
+# A host dropped by a failed OS check is already counted by that failure.
+- name: report | Evaluate workflow results
+  ansible.builtin.set_fact:
+    __servicenow_ticket_hosts: "{{ __servicenow_ticket_all_hosts }}"
+    __servicenow_ticket_problems: >-
+      {{ (['No OS health check results were received'] if servicenow_ticket_os_results | length == 0 else [])
+         + (['No application validation results were received'] if servicenow_ticket_app_results | length == 0 else [])
+         + (servicenow_ticket_os_results | dict2items | rejectattr('value.passed') | map(attribute='key')
+            | map('regex_replace', '^', 'OS health check failed on ') | list)
+         + (servicenow_ticket_app_results | dict2items | rejectattr('value.passed') | map(attribute='key')
+            | map('regex_replace', '^', 'Application validation failed on ') | list) }}
+  vars:
+    __servicenow_ticket_all_hosts: >-
+      {{ (servicenow_ticket_os_results.keys() | list)
+         | union(servicenow_ticket_app_results.keys() | list)
+         | union(servicenow_ticket_reboot_results.keys() | list) | sort }}
+
+- name: report | Set outcome
+  ansible.builtin.set_fact:
+    __servicenow_ticket_passed: "{{ __servicenow_ticket_problems | length == 0 }}"
+
+- name: report | Render report
+  ansible.builtin.set_fact:
+    __servicenow_ticket_report: "{{ lookup('ansible.builtin.template', 'patch_report.txt.j2') | trim }}"
+
+- name: report | Show report
+  ansible.builtin.debug:
+    msg: "{{ __servicenow_ticket_report.splitlines() }}"

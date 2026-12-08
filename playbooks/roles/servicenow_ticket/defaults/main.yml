@@ -1,0 +1,30 @@
+---
+# Ticket to update. By default it comes from the EDA event that launched the
+# workflow (servicenow.itsm.records puts the incident record in the event).
+# Set either one explicitly for manual runs. sys_id wins when both are set.
+servicenow_ticket_sys_id: "{{ ansible_eda['event']['sys_id'] | default('') if ansible_eda is defined else '' }}"
+servicenow_ticket_number: "{{ ansible_eda['event']['number'] | default('') if ansible_eda is defined else '' }}"
+
+# Optional link back to AAP in ticket notes, e.g. https://aap.example.com
+servicenow_ticket_aap_url: ""
+
+# Optional assignment when work starts (user id / group name); empty = unchanged.
+servicenow_ticket_assigned_to: ""
+servicenow_ticket_assignment_group: ""
+
+# Incident state used when patching starts.
+servicenow_ticket_in_progress_state: in_progress
+
+# Incident state, close code used when every validation passed.
+servicenow_ticket_close_state: resolved
+servicenow_ticket_close_code: Solved (Permanently)
+
+# Incident state used when validation failed or results are missing. The
+# report is added as a work note and the ticket stays open.
+servicenow_ticket_failed_state: in_progress
+
+# Results published by earlier workflow nodes via set_stats. AAP passes them
+# to later nodes as extra vars; empty dicts mean the node did not run.
+servicenow_ticket_os_results: "{{ os_health_check_results | default({}) }}"
+servicenow_ticket_app_results: "{{ validate_apache_results | default({}) }}"
+servicenow_ticket_reboot_results: "{{ reboot_results | default({}) }}"

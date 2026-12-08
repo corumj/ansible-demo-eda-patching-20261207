@@ -1,0 +1,12 @@
+---
+# Workflow node right after the approval node: marks the incident that
+# triggered the workflow (via EDA) as in progress, with a work note.
+- name: Mark ServiceNow ticket in progress
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Update the ticket
+      ansible.builtin.import_role:
+        name: servicenow_ticket
+        tasks_from: in_progress

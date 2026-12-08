@@ -1,0 +1,4 @@
+---
+- name: Require an explicit entry point
+  ansible.builtin.fail:
+    msg: Use tasks_from=in_progress or tasks_from=close with the servicenow_ticket role.

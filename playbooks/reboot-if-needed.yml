@@ -1,0 +1,15 @@
+---
+# Run after updates.yml. Reboots only hosts that need it, and only when the
+# survey answer `reboot_allowed` is yes/true. Otherwise the pending reboot is
+# reported (set_stats: reboot_results) and the host is left running.
+#
+# reboot_serial limits how many hosts reboot at once, e.g. 1 or "25%",
+# so a web tier is never fully down.
+- name: Reboot hosts that need it after patching
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: "{{ reboot_serial | default('100%') }}"
+  roles:
+    - role: reboot_if_needed
+      reboot_if_needed_allowed: "{{ reboot_allowed | default(false) | bool }}"

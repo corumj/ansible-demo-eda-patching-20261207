@@ -1,0 +1,65 @@
+---
+- name: Gather minimal facts
+  ansible.builtin.setup:
+    gather_subset: [min]
+  when: ansible_facts['os_family'] is not defined
+
+- name: Assert the platform is supported
+  ansible.builtin.assert:
+    that: ansible_facts['os_family'] in ['RedHat', 'Debian']
+    fail_msg: "reboot_if_needed supports RedHat and Debian families, not {{ ansible_facts['os_family'] }}"
+    quiet: true
+
+- name: Set platform specific variables
+  ansible.builtin.include_vars: "{{ __reboot_if_needed_vars_file }}"
+  loop:
+    - "{{ ansible_facts['os_family'] }}.yml"
+    - "{{ ansible_facts['distribution'] }}.yml"
+  vars:
+    __reboot_if_needed_vars_file: "{{ role_path }}/vars/{{ item }}"
+  when: __reboot_if_needed_vars_file is file
+
+- name: Detect whether a reboot is required
+  ansible.builtin.include_tasks: detect.yml
+
+- name: Record state before reboot
+  ansible.builtin.set_fact:
+    __reboot_if_needed_was_required: "{{ __reboot_if_needed_required }}"
+    __reboot_if_needed_kernel_before: "{{ __reboot_if_needed_kernel }}"
+    __reboot_if_needed_reasons_before: "{{ __reboot_if_needed_reasons }}"
+    __reboot_if_needed_rebooted: false
+
+- name: Report reboot decision
+  ansible.builtin.debug:
+    msg: >-
+      {% if not __reboot_if_needed_required | bool %}No reboot required.
+      {% elif reboot_if_needed_allowed | bool %}Reboot required and allowed; rebooting:
+      {{ __reboot_if_needed_reasons | join('; ') }}
+      {% else %}Reboot required but NOT allowed; leaving host as is:
+      {{ __reboot_if_needed_reasons | join('; ') }}{% endif %}
+
+- name: Reboot and verify
+  ansible.builtin.include_tasks: reboot.yml
+  when:
+    - __reboot_if_needed_required | bool
+    - reboot_if_needed_allowed | bool
+
+- name: Publish reboot results for downstream workflow nodes
+  ansible.builtin.set_stats:
+    data: >-
+      {{ {'reboot_results': {inventory_hostname: {
+            'required': __reboot_if_needed_was_required | bool,
+            'allowed': reboot_if_needed_allowed | bool,
+            'rebooted': __reboot_if_needed_rebooted | bool,
+            'pending': __reboot_if_needed_required | bool,
+            'reasons': __reboot_if_needed_reasons_before,
+            'kernel_before': __reboot_if_needed_kernel_before,
+            'kernel_after': __reboot_if_needed_kernel}}} }}
+
+- name: Fail when a reboot is pending but not allowed
+  ansible.builtin.fail:
+    msg: "Reboot required but not allowed: {{ __reboot_if_needed_reasons | join('; ') }}"
+  when:
+    - reboot_if_needed_fail_when_pending | bool
+    - __reboot_if_needed_required | bool
+    - not reboot_if_needed_allowed | bool

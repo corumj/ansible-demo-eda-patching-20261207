@@ -1,0 +1,43 @@
+{# Plain text: ServiceNow journal and close_notes fields do not render HTML. #}
+Automated patching report: {{ 'SUCCESS' if __servicenow_ticket_passed else 'ATTENTION REQUIRED' }}
+{{ __servicenow_ticket_job_ref | trim }}
+Completed: {{ now(utc=true, fmt='%Y-%m-%d %H:%M:%S') }} UTC
+{% if __servicenow_ticket_problems | length > 0 %}
+
+Why the ticket was not resolved:
+{% for p in __servicenow_ticket_problems %}
+  - {{ p }}
+{% endfor %}
+{% endif %}
+{% for host in __servicenow_ticket_hosts %}
+{%   set os = servicenow_ticket_os_results[host] | default({}) %}
+{%   set app = servicenow_ticket_app_results[host] | default({}) %}
+{%   set rb = servicenow_ticket_reboot_results[host] | default({}) %}
+
+== {{ host }} ==
+  OS health:   {{ ('PASSED' if os['passed'] else 'FAILED') ~ ' (' ~ os['warnings'] | default([]) | length ~ ' warning(s))' if os else 'not run' }}
+  Application: {{ ('PASSED' if app['passed'] else 'FAILED') ~ ' (' ~ app['warnings'] | default([]) | length ~ ' warning(s))' if app else 'not run' }}
+{%   if not rb %}
+  Reboot:      not checked
+{%   elif rb['rebooted'] %}
+  Reboot:      rebooted (kernel {{ rb['kernel_before'] }} -> {{ rb['kernel_after'] }})
+{%   elif rb['pending'] %}
+  Reboot:      PENDING, reboot not allowed ({{ rb['reasons'] | join('; ') }})
+{%   else %}
+  Reboot:      not required (kernel {{ rb['kernel_after'] }})
+{%   endif %}
+{%   set failures = os['failures'] | default([]) + app['failures'] | default([]) %}
+{%   set warnings = os['warnings'] | default([]) + app['warnings'] | default([]) %}
+{%   if failures | length > 0 %}
+  Failures:
+{%     for f in failures %}
+    - {{ f }}
+{%     endfor %}
+{%   endif %}
+{%   if warnings | length > 0 %}
+  Warnings:
+{%     for w in warnings %}
+    - {{ w }}
+{%     endfor %}
+{%   endif %}
+{% endfor %}

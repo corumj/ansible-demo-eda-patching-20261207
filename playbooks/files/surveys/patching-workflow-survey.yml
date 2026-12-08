@@ -1,0 +1,28 @@
+---
+# Survey for the patching workflow job template. Put it on the WORKFLOW (not on
+# a single job template) so `reboot_allowed` reaches both the reboot node and
+# the validation node.
+#
+# Usable as the survey_spec of ansible.controller.workflow_job_template:
+#   survey_enabled: true
+#   survey_spec: "{{ lookup('file', 'files/surveys/patching-workflow-survey.yml') | from_yaml }}"
+name: Patching options
+description: Controls reboot behavior for the patching workflow
+spec:
+  - question_name: Reboot hosts if required?
+    question_description: >-
+      Yes reboots hosts that need it after patching. No leaves them running and
+      reports the pending reboot.
+    variable: reboot_allowed
+    type: multiplechoice
+    choices:
+      - "no"
+      - "yes"
+    default: "no"
+    required: true
+  - question_name: How many hosts may reboot at once?
+    question_description: A number (e.g. 1) or a percentage (e.g. 25%). 100% reboots all at once.
+    variable: reboot_serial
+    type: text
+    default: "100%"
+    required: false

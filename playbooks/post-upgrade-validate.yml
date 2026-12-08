@@ -1,0 +1,23 @@
+---
+# Run after patching (and any reboot). Hosts that fail the OS checks are
+# dropped before the application checks run.
+#
+# reboot_allowed (survey): when a reboot was allowed, a host that still needs
+# one is a failure. When it was not allowed, a pending reboot is expected and
+# only reported as a warning.
+- name: Validate OS health after upgrade
+  hosts: all
+  become: true
+  gather_facts: false
+  roles:
+    - role: os_health_check
+      os_health_check_mode: verify
+      os_health_check_reboot_fatal: "{{ reboot_allowed | default(false) | bool }}"
+      os_health_check_kernel_fatal: "{{ reboot_allowed | default(false) | bool }}"
+
+- name: Validate Apache after upgrade
+  hosts: webservers
+  become: true
+  gather_facts: false
+  roles:
+    - role: validate_apache

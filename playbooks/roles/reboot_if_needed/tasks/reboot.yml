@@ -1,0 +1,35 @@
+---
+# test_command waits for boot to finish; '|| true' because a degraded system
+# should come back and be reported by the OS health checks, not time out here.
+- name: reboot | Reboot host
+  ansible.builtin.reboot:
+    msg: "{{ reboot_if_needed_msg }}"
+    reboot_timeout: "{{ reboot_if_needed_timeout }}"
+    post_reboot_delay: "{{ reboot_if_needed_post_reboot_delay }}"
+    test_command: systemctl is-system-running --wait || true
+  register: __reboot_if_needed_reboot
+
+# The reboot module reports rebooted=true in check mode without rebooting.
+- name: reboot | Record reboot
+  ansible.builtin.set_fact:
+    __reboot_if_needed_rebooted: >-
+      {{ __reboot_if_needed_reboot['rebooted'] | default(false) | bool and not ansible_check_mode }}
+
+- name: reboot | Show reboot duration
+  ansible.builtin.debug:
+    msg: "Host rebooted in {{ __reboot_if_needed_reboot['elapsed'] | default('?') }}s"
+  when: __reboot_if_needed_rebooted | bool
+
+- name: reboot | Re-check after reboot
+  ansible.builtin.include_tasks: detect.yml
+  when: __reboot_if_needed_rebooted | bool
+
+- name: reboot | Fail when the reboot did not clear the requirement
+  ansible.builtin.fail:
+    msg: >-
+      Host still needs a reboot after rebooting: {{ __reboot_if_needed_reasons | join('; ') }}.
+      Check the boot loader default entry (grubby --default-kernel / grub-editenv list).
+  when:
+    - reboot_if_needed_verify | bool
+    - __reboot_if_needed_rebooted | bool
+    - __reboot_if_needed_required | bool

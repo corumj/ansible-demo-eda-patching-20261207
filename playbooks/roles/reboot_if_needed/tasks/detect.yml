@@ -1,0 +1,59 @@
+---
+# Sets __reboot_if_needed_required (bool), __reboot_if_needed_reasons (list)
+# and __reboot_if_needed_kernel (running kernel).
+- name: detect | Ask the package manager whether a reboot is required
+  ansible.builtin.command:
+    argv: "{{ __reboot_if_needed_cmd }}"
+  register: __reboot_if_needed_pkg
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: detect | Get running kernel
+  ansible.builtin.command: uname -r
+  register: __reboot_if_needed_uname
+  changed_when: false
+  check_mode: false
+
+# /run/reboot-required is not created for every package on Debian, so also
+# compare the running kernel with the newest installed one.
+- name: detect | Find installed kernels
+  ansible.builtin.find:
+    paths: /boot
+    patterns: vmlinuz-*
+  register: __reboot_if_needed_kernels
+
+- name: detect | Evaluate reboot signals
+  ansible.builtin.set_fact:
+    __reboot_if_needed_kernel: "{{ __reboot_if_needed_uname['stdout'] }}"
+    __reboot_if_needed_newest_kernel: "{{ __reboot_if_needed_newest }}"
+    __reboot_if_needed_reasons: >-
+      {{ (['package manager reports a reboot is required ('
+            ~ __reboot_if_needed_cmd | join(' ') ~ ')'] if __reboot_if_needed_pkg_says | bool else [])
+         + (['running kernel ' ~ __reboot_if_needed_uname['stdout']
+             ~ ' is older than installed kernel ' ~ __reboot_if_needed_newest]
+            if __reboot_if_needed_newest | length > 0
+               and __reboot_if_needed_newest != __reboot_if_needed_uname['stdout'] else []) }}
+  vars:
+    __reboot_if_needed_pkg_says: >-
+      {{ __reboot_if_needed_pkg['rc'] | default(-1) == 1
+         and (__reboot_if_needed_pattern | length == 0
+              or __reboot_if_needed_pkg['stdout'] | default('') is search(__reboot_if_needed_pattern)) }}
+    __reboot_if_needed_newest: >-
+      {{ __reboot_if_needed_kernels['files'] | map(attribute='path') | map('basename')
+         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue')
+         | community.general.version_sort | last | default('') }}
+
+- name: detect | Set reboot required flag
+  ansible.builtin.set_fact:
+    __reboot_if_needed_required: "{{ __reboot_if_needed_reasons | length > 0 }}"
+
+- name: detect | Warn when the package manager check could not run
+  ansible.builtin.debug:
+    msg: >-
+      Could not run '{{ __reboot_if_needed_cmd | join(' ') }}' (rc={{ __reboot_if_needed_pkg['rc'] | default('n/a') }});
+      relying on the kernel comparison only.
+      {{ (__reboot_if_needed_pkg['stderr'] | default('') or __reboot_if_needed_pkg['msg'] | default('')) | trim | truncate(200) }}
+  when:
+    - __reboot_if_needed_pkg['rc'] | default(-1) != 0
+    - __reboot_if_needed_reasons | select('search', 'package manager') | list | length == 0

@@ -1,0 +1,43 @@
+---
+- name: identify | Require a ticket reference
+  ansible.builtin.assert:
+    that: servicenow_ticket_sys_id | length > 0 or servicenow_ticket_number | length > 0
+    fail_msg: >-
+      No ServiceNow ticket to update. Launch the workflow from EDA (ansible_eda.event)
+      or set servicenow_ticket_sys_id / servicenow_ticket_number.
+    quiet: true
+
+# Credentials come from SN_HOST / SN_USERNAME / SN_PASSWORD, which the
+# ServiceNow credential injects into the job environment.
+- name: identify | Look up the incident  # noqa: args[module] (host comes from SN_HOST)
+  servicenow.itsm.incident_info:
+    sys_id: "{{ servicenow_ticket_sys_id or omit }}"
+    number: "{{ omit if servicenow_ticket_sys_id else servicenow_ticket_number }}"
+  register: __servicenow_ticket_lookup
+
+- name: identify | Fail when the incident does not exist
+  ansible.builtin.assert:
+    that: __servicenow_ticket_lookup['records'] | length == 1
+    fail_msg: >-
+      Expected exactly one incident for
+      {{ servicenow_ticket_sys_id or servicenow_ticket_number }},
+      found {{ __servicenow_ticket_lookup['records'] | length }}
+    quiet: true
+
+- name: identify | Remember the incident
+  ansible.builtin.set_fact:
+    __servicenow_ticket: "{{ __servicenow_ticket_lookup['records'] | first }}"
+    __servicenow_ticket_job_ref: >-
+      AAP workflow '{{ __servicenow_ticket_wf_name }}' job #{{ __servicenow_ticket_wf_id }}{{
+      ' (' ~ __servicenow_ticket_job_url ~ ')' if __servicenow_ticket_job_url | length > 0 else '' }}
+  vars:
+    __servicenow_ticket_wf_name: "{{ awx_workflow_job_name | default(tower_workflow_job_name | default('n/a')) }}"
+    __servicenow_ticket_wf_id: "{{ awx_workflow_job_id | default(tower_workflow_job_id | default('n/a')) }}"
+    __servicenow_ticket_job_url: >-
+      {{ (servicenow_ticket_aap_url | regex_replace('/+$', '') ~ '/execution/jobs/workflow/'
+          ~ __servicenow_ticket_wf_id ~ '/output')
+         if servicenow_ticket_aap_url | length > 0 and __servicenow_ticket_wf_id != 'n/a' else '' }}
+
+- name: identify | Show incident
+  ansible.builtin.debug:
+    msg: "{{ __servicenow_ticket['number'] }} is currently '{{ __servicenow_ticket['state'] }}': {{ __servicenow_ticket['short_description'] }}"

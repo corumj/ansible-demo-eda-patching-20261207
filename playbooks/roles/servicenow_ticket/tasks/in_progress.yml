@@ -1,0 +1,23 @@
+---
+- name: in_progress | Identify the ticket
+  ansible.builtin.import_tasks: _identify.yml
+
+- name: in_progress | Mark the incident in progress  # noqa: args[module] (host comes from SN_HOST)
+  servicenow.itsm.incident:
+    sys_id: "{{ __servicenow_ticket['sys_id'] }}"
+    state: "{{ servicenow_ticket_in_progress_state }}"
+    other: >-
+      {{ {'work_notes': __servicenow_ticket_note}
+         | combine({'assigned_to': servicenow_ticket_assigned_to} if servicenow_ticket_assigned_to else {})
+         | combine({'assignment_group': servicenow_ticket_assignment_group} if servicenow_ticket_assignment_group else {}) }}
+  vars:
+    __servicenow_ticket_note: |-
+      Patching approved; automated remediation is in progress.
+      {{ __servicenow_ticket_job_ref | trim }}
+      Launched by: {{ awx_user_name | default(tower_user_name | default('EDA / unknown')) }}
+      Started: {{ now(utc=true, fmt='%Y-%m-%d %H:%M:%S') }} UTC
+  register: __servicenow_ticket_update
+
+- name: in_progress | Show result
+  ansible.builtin.debug:
+    msg: "{{ __servicenow_ticket['number'] }} set to '{{ __servicenow_ticket_update['record']['state'] | default(servicenow_ticket_in_progress_state) }}'"

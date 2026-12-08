@@ -1,0 +1,20 @@
+---
+# Whether the host may be rebooted. Safe default: never reboot unless told to.
+reboot_if_needed_allowed: false
+
+# Fail the host when a reboot is needed but not allowed. When false the host
+# passes and the pending reboot is reported.
+reboot_if_needed_fail_when_pending: false
+
+# Seconds to wait for the host to come back.
+reboot_if_needed_timeout: 900
+
+# Seconds to wait after the host comes back before running checks.
+reboot_if_needed_post_reboot_delay: 10
+
+# Message broadcast to logged-in users.
+reboot_if_needed_msg: Rebooting to complete patching (initiated by Ansible)
+
+# Fail when the host still needs a reboot after rebooting, e.g. because the
+# boot loader default is not the newest kernel.
+reboot_if_needed_verify: true

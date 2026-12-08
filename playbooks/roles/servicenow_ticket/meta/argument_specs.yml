@@ -1,0 +1,52 @@
+---
+argument_specs:
+  in_progress:
+    short_description: Mark the triggering incident in progress once patching is approved
+    options: &common
+      servicenow_ticket_sys_id:
+        type: str
+        description: Incident sys_id. Defaults to ansible_eda.event.sys_id.
+      servicenow_ticket_number:
+        type: str
+        description: Incident number, used when no sys_id is set. Defaults to ansible_eda.event.number.
+      servicenow_ticket_aap_url:
+        type: str
+        default: ""
+        description: AAP base URL for a link to the workflow job in ticket notes.
+      servicenow_ticket_assigned_to:
+        type: str
+        default: ""
+        description: User to assign when work starts; empty leaves it unchanged.
+      servicenow_ticket_assignment_group:
+        type: str
+        default: ""
+        description: Group to assign when work starts; empty leaves it unchanged.
+      servicenow_ticket_in_progress_state:
+        type: str
+        default: in_progress
+        description: Incident state set when patching starts.
+  close:
+    short_description: Resolve the incident with the patching report, or keep it open when validation failed
+    options:
+      <<: *common
+      servicenow_ticket_close_state:
+        type: str
+        default: resolved
+        description: Incident state when every validation passed.
+      servicenow_ticket_close_code:
+        type: str
+        default: Solved (Permanently)
+        description: Close code when resolving.
+      servicenow_ticket_failed_state:
+        type: str
+        default: in_progress
+        description: Incident state when validation failed or results are missing.
+      servicenow_ticket_os_results:
+        type: dict
+        description: Per-host OS results. Defaults to os_health_check_results from set_stats.
+      servicenow_ticket_app_results:
+        type: dict
+        description: Per-host app results. Defaults to validate_apache_results from set_stats.
+      servicenow_ticket_reboot_results:
+        type: dict
+        description: Per-host reboot results. Defaults to reboot_results from set_stats.

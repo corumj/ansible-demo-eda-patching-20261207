@@ -1,0 +1,4 @@
+---
+# rc 1 means /run/reboot-required exists.
+__reboot_if_needed_cmd: [test, '!', -e, /run/reboot-required]
+__reboot_if_needed_pattern: ''

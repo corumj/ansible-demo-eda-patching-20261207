@@ -1,0 +1,4 @@
+---
+# rc 1 + matching stdout means a reboot is needed (requires dnf-plugins-core).
+__reboot_if_needed_cmd: [dnf, needs-restarting, -r]
+__reboot_if_needed_pattern: 'Reboot is required'
