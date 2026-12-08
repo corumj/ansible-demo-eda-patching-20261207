@@ -1,7 +1,8 @@
 --- 
 - name: Check for updates and install them if requested 
   hosts: all 
-
+  become: true 
+  
   gather_facts: true # the package module will run this regardless, but be explicit
 
   tasks:
