@@ -21,7 +21,11 @@
         timezone: America/Phoenix
 
   rules:
-    - name: Say Hello
+    # The event (the incident record) reaches every workflow node as
+    # ansible_eda.event; servicenow_ticket uses its sys_id / number.
+    - name: Launch OS upgrade workflow for new incident
       condition: event.sys_id is defined
       action:
-        debug:
+        run_workflow_template:
+          name: EDA Triggered - OS upgrade workflow
+          organization: Default
