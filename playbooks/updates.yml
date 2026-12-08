@@ -1,6 +1,6 @@
 --- 
 - name: Check for updates and install them if requested 
-  hosts: all 
+  hosts: all
   become: true 
 
   gather_facts: true # the package module will run this regardless, but be explicit
@@ -10,16 +10,23 @@
       ansible.builtin.dnf:
         name: '*'
         state: latest 
-        best: false
-      register: system_packages 
+      register: dnf_result
       when: ansible_facts['os_family'] == "RedHat"
 
     - name: Check or Update with Apt 
       ansible.builtin.apt:
         name: '*'
         state: latest 
-      register: system_packages 
+        update_cache: true
+      register: apt_result
       when: ansible_facts['os_family'] == "Debian"
 
-    - debug: 
-        var: system_packages
+    - name: Show package update results dnf
+      ansible.builtin.debug:
+        var: dnf_result
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Show package update results apt
+      ansible.builtin.debug:
+        var: apt_result
+      when: ansible_facts['os_family'] == "Debian"
