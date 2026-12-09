@@ -23,6 +23,18 @@
     patterns: vmlinuz-*
   register: __reboot_if_needed_kernels
 
+# Version-sort on the host (GNU sort -V, present on Debian and RHEL) so the
+# role needs nothing beyond ansible.builtin in the execution environment.
+- name: detect | Version-sort installed kernels
+  ansible.builtin.command:
+    argv: [sort, -V]
+    stdin: >-
+      {{ __reboot_if_needed_kernels['files'] | map(attribute='path') | map('basename')
+         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue') | join('\n') }}
+  register: __reboot_if_needed_kernels_sorted
+  changed_when: false
+  check_mode: false
+
 - name: detect | Evaluate reboot signals
   ansible.builtin.set_fact:
     __reboot_if_needed_kernel: "{{ __reboot_if_needed_uname['stdout'] }}"
@@ -39,10 +51,7 @@
       {{ __reboot_if_needed_pkg['rc'] | default(-1) == 1
          and (__reboot_if_needed_pattern | length == 0
               or __reboot_if_needed_pkg['stdout'] | default('') is search(__reboot_if_needed_pattern)) }}
-    __reboot_if_needed_newest: >-
-      {{ __reboot_if_needed_kernels['files'] | map(attribute='path') | map('basename')
-         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue')
-         | community.general.version_sort | last | default('') }}
+    __reboot_if_needed_newest: "{{ __reboot_if_needed_kernels_sorted['stdout_lines'] | select | last | default('') }}"
 
 - name: detect | Set reboot required flag
   ansible.builtin.set_fact:

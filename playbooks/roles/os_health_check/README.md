@@ -61,7 +61,7 @@ Every check runs before the role fails, so one run reports all problems.
 
 - The role always gathers fresh `min` and `hardware` facts. Cached facts
   (`fact_caching`) would otherwise report the pre-reboot kernel and old disk usage.
-- Requires `community.general` for the `version_sort` filter.
+- Needs only `ansible.builtin`. Installed kernels are version-sorted on the host with GNU `sort -V`.
 - Idempotent. `verify` changes nothing on the host. `capture` overwrites only the
   baseline file. It works in check mode because the read-only commands run with
   `check_mode: false`.

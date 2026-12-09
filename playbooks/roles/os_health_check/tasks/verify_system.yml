@@ -44,12 +44,21 @@
     patterns: vmlinuz-*
   register: __os_health_check_kernels
 
+# Version-sort on the host (GNU sort -V, present on Debian and RHEL) so the
+# role needs nothing beyond ansible.builtin in the execution environment.
+- name: system | Version-sort installed kernels
+  ansible.builtin.command:
+    argv: [sort, -V]
+    stdin: >-
+      {{ __os_health_check_kernels['files'] | map(attribute='path') | map('basename')
+         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue') | join('\n') }}
+  register: __os_health_check_kernels_sorted
+  changed_when: false
+  check_mode: false
+
 - name: system | Determine newest installed kernel
   ansible.builtin.set_fact:
-    __os_health_check_newest_kernel: >-
-      {{ __os_health_check_kernels['files'] | map(attribute='path') | map('basename')
-         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue')
-         | community.general.version_sort | last | default('') }}
+    __os_health_check_newest_kernel: "{{ __os_health_check_kernels_sorted['stdout_lines'] | select | last | default('') }}"
 
 - name: system | Flag outdated running kernel
   ansible.builtin.include_tasks: _record.yml

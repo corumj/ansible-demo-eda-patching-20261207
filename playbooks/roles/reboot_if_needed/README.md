@@ -55,7 +55,7 @@ later workflow node can record them (for example in the ServiceNow ticket).
 
 ## Notes
 
-- Requires `community.general` for the `version_sort` filter.
+- Needs only `ansible.builtin`. Installed kernels are version-sorted on the host with GNU `sort -V`.
 - Detection is read-only. In check mode the role reports what it would do and doesn't reboot.
 - The reboot waits for `systemctl is-system-running --wait`. A host that boots
   "degraded" still counts as back up, and `os_health_check` reports the failed units.
