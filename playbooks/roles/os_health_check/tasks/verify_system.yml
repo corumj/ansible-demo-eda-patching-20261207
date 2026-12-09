@@ -49,9 +49,10 @@
 - name: system | Version-sort installed kernels
   ansible.builtin.command:
     argv: [sort, -V]
-    stdin: >-
-      {{ __os_health_check_kernels['files'] | map(attribute='path') | map('basename')
-         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue') | join('\n') }}
+    # Double-quoted on purpose: YAML turns \n into a real newline here. In a
+    # >- block it would stay a literal backslash-n and sort would see one line.
+    stdin: "{{ __os_health_check_kernels['files'] | map(attribute='path') | map('basename')
+      | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue') | join('\n') }}"
   register: __os_health_check_kernels_sorted
   changed_when: false
   check_mode: false

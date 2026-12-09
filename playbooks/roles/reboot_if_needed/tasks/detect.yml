@@ -28,9 +28,10 @@
 - name: detect | Version-sort installed kernels
   ansible.builtin.command:
     argv: [sort, -V]
-    stdin: >-
-      {{ __reboot_if_needed_kernels['files'] | map(attribute='path') | map('basename')
-         | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue') | join('\n') }}
+    # Double-quoted on purpose: YAML turns \n into a real newline here. In a
+    # >- block it would stay a literal backslash-n and sort would see one line.
+    stdin: "{{ __reboot_if_needed_kernels['files'] | map(attribute='path') | map('basename')
+      | map('regex_replace', '^vmlinuz-', '') | reject('search', 'rescue') | join('\n') }}"
   register: __reboot_if_needed_kernels_sorted
   changed_when: false
   check_mode: false
