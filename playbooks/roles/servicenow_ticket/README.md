@@ -17,9 +17,10 @@ For manual runs, set `servicenow_ticket_sys_id` or `servicenow_ticket_number`.
 ## Credentials
 
 The role passes no `instance` parameters. The `servicenow.itsm` modules read
-`SN_HOST`, `SN_USERNAME` and `SN_PASSWORD`, which the custom ServiceNow
-credential (`playbooks/files/credentials/`) injects. Attach that credential to
-both job templates.
+`SN_HOST` and `SN_API_KEY`, which the custom ServiceNow credential
+(`playbooks/files/credentials/`) injects. Attach that credential to both job
+templates. The instance has basic auth disabled, so authentication uses a
+ServiceNow REST API key; its API access policy must cover the Table API.
 
 ## When the incident is resolved
 
