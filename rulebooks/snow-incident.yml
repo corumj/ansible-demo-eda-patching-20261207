@@ -34,5 +34,5 @@
           organization: Default
           job_args:
             extra_vars:
-              reboot_allowed: "no"
+              reboot_allowed: "yes"
               reboot_serial: "100%"
