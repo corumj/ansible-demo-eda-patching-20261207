@@ -7,8 +7,19 @@
       or set servicenow_ticket_sys_id / servicenow_ticket_number.
     quiet: true
 
-# Credentials come from SN_HOST / SN_USERNAME / SN_PASSWORD, which the
-# ServiceNow credential injects into the job environment.
+# Credentials come from SN_HOST / SN_API_KEY, which the ServiceNow
+# credential injects into the job environment. Fail here with a clear message
+# instead of a bare 401 from the API when the credential isn't attached.
+- name: identify | Require ServiceNow API key credentials
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'SN_HOST') | length > 0
+      - lookup('ansible.builtin.env', 'SN_API_KEY') | length > 0
+    fail_msg: >-
+      SN_HOST and SN_API_KEY must be set. Attach the ServiceNow API key
+      credential (playbooks/files/credentials/) to this job template.
+    quiet: true
+
 - name: identify | Look up the incident  # noqa: args[module] (host comes from SN_HOST)
   servicenow.itsm.incident_info:
     sys_id: "{{ servicenow_ticket_sys_id or omit }}"
