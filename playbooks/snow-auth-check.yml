@@ -1,0 +1,44 @@
+---
+# Diagnostic: run as a job template with the same ServiceNow credential and
+# execution environment as the snow-ticket-* templates. Shows what the job
+# actually receives and what ServiceNow says about the API key, without
+# printing the key itself.
+- name: Check ServiceNow API key authentication
+  hosts: localhost
+  gather_facts: false
+  vars:
+    __snow_host: "{{ lookup('ansible.builtin.env', 'SN_HOST') }}"
+    __snow_key: "{{ lookup('ansible.builtin.env', 'SN_API_KEY') }}"
+    # Names of any other auth env vars that are set (empty strings are dropped)
+    __snow_other_auth:
+      - "{{ 'SN_USERNAME' if lookup('ansible.builtin.env', 'SN_USERNAME') else '' }}"
+      - "{{ 'SN_PASSWORD' if lookup('ansible.builtin.env', 'SN_PASSWORD') else '' }}"
+      - "{{ 'SN_CLIENT_ID' if lookup('ansible.builtin.env', 'SN_CLIENT_ID') else '' }}"
+      - "{{ 'SN_CLIENT_SECRET' if lookup('ansible.builtin.env', 'SN_CLIENT_SECRET') else '' }}"
+      - "{{ 'SN_ACCESS_TOKEN' if lookup('ansible.builtin.env', 'SN_ACCESS_TOKEN') else '' }}"
+  tasks:
+    - name: Show what the credential injected
+      ansible.builtin.debug:
+        msg:
+          - "SN_HOST: '{{ __snow_host }}'"
+          - "SN_API_KEY length: {{ __snow_key | length }}"
+          - "SN_API_KEY has leading/trailing whitespace: {{ __snow_key != (__snow_key | trim) }}"
+          - "Other SN_* auth vars set: {{ __snow_other_auth | select | list }}"
+          - "servicenow.itsm version in this EE: {{ lookup('ansible.builtin.pipe',
+              'ansible-galaxy collection list servicenow.itsm 2>/dev/null | grep servicenow.itsm || echo not found') }}"
+
+    - name: Call the Table API with the key
+      ansible.builtin.uri:
+        url: "{{ __snow_host | regex_replace('/+$', '') }}/api/now/table/incident?sysparm_limit=1&sysparm_fields=number"
+        headers:
+          x-sn-apikey: "{{ __snow_key }}"
+          Accept: application/json
+        status_code: [200, 401, 403]
+      register: __snow_resp
+      no_log: true
+
+    - name: Show ServiceNow's answer
+      ansible.builtin.debug:
+        msg:
+          - "HTTP status: {{ __snow_resp.status }}"
+          - "Response: {{ __snow_resp.json | default(__snow_resp.content | default('')) }}"
