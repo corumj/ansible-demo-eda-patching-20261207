@@ -17,8 +17,12 @@
   servicenow.itsm.incident:
     sys_id: "{{ __servicenow_ticket['sys_id'] }}"
     state: "{{ servicenow_ticket_failed_state }}"
-    other:
-      work_notes: "{{ __servicenow_ticket_report }}"
+    hold_reason: "{{ servicenow_ticket_failed_hold_reason if servicenow_ticket_failed_state == 'on_hold' else omit }}"
+    other: >-
+      {{ {'work_notes': __servicenow_ticket_report}
+         | combine({'assigned_to': servicenow_ticket_failed_assigned_to} if servicenow_ticket_failed_assigned_to else {})
+         | combine({'assignment_group': servicenow_ticket_failed_assignment_group}
+                   if servicenow_ticket_failed_assignment_group else {}) }}
   when: not __servicenow_ticket_passed | bool
 
 - name: close | Publish ticket outcome

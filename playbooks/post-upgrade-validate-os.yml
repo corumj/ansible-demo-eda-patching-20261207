@@ -1,4 +1,7 @@
 ---
+# reboot_allowed (survey / rulebook extra_vars): when a reboot was allowed, a
+# host that still needs one is a failure. When it was not allowed, a pending
+# reboot and an older running kernel are expected and only reported as warnings.
 - name: Validate OS health after upgrade
   hosts: all
   become: true
@@ -6,3 +9,5 @@
   roles:
     - role: os_health_check
       os_health_check_mode: verify
+      os_health_check_reboot_fatal: "{{ reboot_allowed | default(false) | bool }}"
+      os_health_check_kernel_fatal: "{{ reboot_allowed | default(false) | bool }}"

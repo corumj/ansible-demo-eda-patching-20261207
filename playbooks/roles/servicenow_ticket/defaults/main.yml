@@ -21,7 +21,16 @@ servicenow_ticket_close_code: Solved (Permanently)
 
 # Incident state used when validation failed or results are missing. The
 # report is added as a work note and the ticket stays open.
+# Set to on_hold to park failed tickets; servicenow_ticket_failed_hold_reason
+# is then required (awaiting_caller, awaiting_change, awaiting_problem,
+# awaiting_vendor).
 servicenow_ticket_failed_state: in_progress
+servicenow_ticket_failed_hold_reason: awaiting_change
+
+# Optional reassignment when validation failed, so a person picks the ticket
+# up (user / group sys_id or name); empty = unchanged.
+servicenow_ticket_failed_assigned_to: ""
+servicenow_ticket_failed_assignment_group: ""
 
 # Results published by earlier workflow nodes via set_stats. AAP passes them
 # to later nodes as extra vars; empty dicts mean the node did not run.

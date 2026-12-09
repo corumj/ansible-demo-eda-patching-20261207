@@ -1,12 +1,20 @@
 ---
 # Final workflow node. Link it with "Always" from the validation nodes so it
 # runs even when validation fails. It resolves the incident with the report
-# when every check passed; otherwise it adds the report as a work note and
-# leaves the incident open.
+# when every check passed; otherwise it adds the report as a work note, puts
+# the incident On Hold and (optionally) reassigns it so a person picks it up.
 - name: Close ServiceNow ticket with patching report
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    servicenow_ticket_failed_state: on_hold
+    servicenow_ticket_failed_hold_reason: awaiting_change
+    # sys_id of the team that should take over failed patching tickets, e.g.
+    # the "Software" or "Linux Ops" group (User Administration > Groups).
+    # Empty leaves the current assignment unchanged. Overridable from the
+    # workflow or rulebook extra_vars.
+    servicenow_ticket_failed_assignment_group: "{{ patch_failed_assignment_group | default('') }}"
   tasks:
     - name: Update the ticket
       ansible.builtin.import_role:

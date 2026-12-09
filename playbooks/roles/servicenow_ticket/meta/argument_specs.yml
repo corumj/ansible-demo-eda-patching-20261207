@@ -40,7 +40,20 @@ argument_specs:
       servicenow_ticket_failed_state:
         type: str
         default: in_progress
-        description: Incident state when validation failed or results are missing.
+        description: Incident state when validation failed or results are missing, e.g. in_progress or on_hold.
+      servicenow_ticket_failed_hold_reason:
+        type: str
+        default: awaiting_change
+        choices: [awaiting_caller, awaiting_change, awaiting_problem, awaiting_vendor]
+        description: Hold reason, used only when servicenow_ticket_failed_state is on_hold.
+      servicenow_ticket_failed_assigned_to:
+        type: str
+        default: ""
+        description: User to assign when validation failed; empty leaves it unchanged.
+      servicenow_ticket_failed_assignment_group:
+        type: str
+        default: ""
+        description: Group to assign when validation failed; empty leaves it unchanged.
       servicenow_ticket_os_results:
         type: dict
         description: Per-host OS results. Defaults to os_health_check_results from set_stats.

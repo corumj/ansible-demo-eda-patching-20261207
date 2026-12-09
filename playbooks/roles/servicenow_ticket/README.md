@@ -31,6 +31,9 @@ ServiceNow REST API key; its API access policy must cover the Table API.
 
 Otherwise the report starts with "Why the ticket was not resolved" and the
 incident stays in `servicenow_ticket_failed_state` (default `in_progress`).
+Set it to `on_hold` to park the ticket with `servicenow_ticket_failed_hold_reason`,
+and set `servicenow_ticket_failed_assigned_to` / `servicenow_ticket_failed_assignment_group`
+to hand it to a person or team. `snow-ticket-close.yml` does both.
 
 The report also includes, for each host, the number of packages that changed
 (from `patch_results`, published by `updates.yml`; the full list is in the AAP
@@ -47,7 +50,9 @@ failure and warning.
 | `servicenow_ticket_assigned_to` / `servicenow_ticket_assignment_group` | `""` | Optional assignment when work starts. Use sys_ids. Empty leaves them unchanged |
 | `servicenow_ticket_close_state` | `resolved` | State when everything passed |
 | `servicenow_ticket_close_code` | `Solved (Permanently)` | Close code when resolving |
-| `servicenow_ticket_failed_state` | `in_progress` | State when validation failed |
+| `servicenow_ticket_failed_state` | `in_progress` | State when validation failed (`in_progress` or `on_hold`) |
+| `servicenow_ticket_failed_hold_reason` | `awaiting_change` | Hold reason when the failed state is `on_hold` |
+| `servicenow_ticket_failed_assigned_to` / `servicenow_ticket_failed_assignment_group` | `""` | Optional reassignment when validation failed. Use sys_ids. Empty leaves them unchanged |
 | `servicenow_ticket_os_results` / `_app_results` / `_reboot_results` / `_patch_results` | the `set_stats` vars | Override to feed results from elsewhere |
 
 ## Example
