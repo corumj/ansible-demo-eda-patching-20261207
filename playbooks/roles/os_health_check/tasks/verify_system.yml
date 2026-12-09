@@ -83,12 +83,33 @@
       {{ __os_health_check_failed['stdout_lines'] | select | map('split') | map('first')
          | reject('match', __os_health_check_ignored_units_regex) | list }}
 
+# Units that were already failed in the pre-upgrade baseline were not broken
+# by patching (e.g. kdump on cloud VMs without crashkernel memory), so they
+# are only warnings. Without a baseline every failed unit counts as new.
+- name: system | Split failed units into new and pre-existing
+  ansible.builtin.set_fact:
+    __os_health_check_new_failed_units: >-
+      {{ __os_health_check_failed_units
+         | difference(__os_health_check_baseline['failed_units'] | default([])) }}
+    __os_health_check_old_failed_units: >-
+      {{ __os_health_check_failed_units
+         | intersect(__os_health_check_baseline['failed_units'] | default([])) }}
+
 - name: system | Flag failed units
   ansible.builtin.include_tasks: _record.yml
   vars:
-    __os_health_check_finding: "Failed systemd units: {{ __os_health_check_failed_units | join(', ') }}"
+    __os_health_check_finding: "Failed systemd units: {{ __os_health_check_new_failed_units | join(', ') }}"
     __os_health_check_fatal: "{{ os_health_check_failed_units_fatal }}"
-  when: __os_health_check_failed_units | length > 0
+  when: __os_health_check_new_failed_units | length > 0
+
+- name: system | Report units that already failed before the upgrade
+  ansible.builtin.include_tasks: _record.yml
+  vars:
+    __os_health_check_finding: >-
+      Systemd units already failed before the upgrade:
+      {{ __os_health_check_old_failed_units | join(', ') }}
+    __os_health_check_fatal: false
+  when: __os_health_check_old_failed_units | length > 0
 
 - name: system | Find services using replaced libraries
   ansible.builtin.command:

@@ -8,7 +8,7 @@ same no matter what application runs on the host.
 
 | `os_health_check_mode` | What it does |
 |---|---|
-| `capture` | Writes running services and listening TCP ports to `os_health_check_baseline_file` on the host |
+| `capture` | Writes running services, listening TCP ports and failed systemd units to `os_health_check_baseline_file` on the host |
 | `verify` (default) | Runs every check below, compares against the baseline, reports, then fails the host if any fatal check failed |
 
 ## Checks (verify mode)
@@ -17,7 +17,7 @@ same no matter what application runs on the host.
 |---|---|---|---|
 | Reboot pending | `dnf needs-restarting -r` | `/run/reboot-required` | yes |
 | Running kernel is newest installed | `/boot/vmlinuz-*` vs `uname -r` | same | yes |
-| Failed systemd units | `systemctl list-units --state=failed` | same | yes |
+| Failed systemd units | `systemctl list-units --state=failed` | same | yes, for units not already failed in the baseline (those are warnings) |
 | Services using replaced libraries | `dnf needs-restarting -s` | `needrestart -b` (warning if not installed) | no |
 | Package database consistency | `dnf check` | `dpkg --audit`, `apt-get check` | yes |
 | Unmerged package config files | `*.rpmnew`, `*.rpmsave` | `*.dpkg-dist`, `*.ucf-dist` | no |

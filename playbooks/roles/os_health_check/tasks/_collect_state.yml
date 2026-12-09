@@ -8,6 +8,12 @@
   changed_when: false
   check_mode: false
 
+- name: state | List failed systemd units
+  ansible.builtin.command: systemctl list-units --state=failed --no-legend --plain  # noqa: command-instead-of-module
+  register: __os_health_check_state_failed
+  changed_when: false
+  check_mode: false
+
 - name: state | Build state snapshot
   ansible.builtin.set_fact:
     __os_health_check_state:
@@ -19,3 +25,4 @@
         {{ __os_health_check_ss['stdout_lines'] | map('split') | map(attribute='3')
            | map('regex_replace', '^.*:', '')
            | select('match', '^[0-9]+$') | unique | sort }}
+      failed_units: "{{ __os_health_check_state_failed['stdout_lines'] | select | map('split') | map('first') | sort }}"

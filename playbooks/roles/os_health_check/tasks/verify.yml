@@ -6,6 +6,9 @@
     __os_health_check_failures: []
     __os_health_check_warnings: []
 
+- name: verify | Load pre-upgrade baseline
+  ansible.builtin.import_tasks: _load_baseline.yml
+
 - name: verify | Reboot, kernel, systemd and service restarts
   ansible.builtin.import_tasks: verify_system.yml
 
