@@ -35,4 +35,4 @@
           job_args:
             extra_vars:
               reboot_allowed: "no"
-              reboot_serial: "1"
+              reboot_serial: "100%"
