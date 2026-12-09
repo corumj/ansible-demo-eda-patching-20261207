@@ -8,11 +8,14 @@
     # Only NEW incidents: filtering on sys_created_on (instead of the default
     # sys_updated_on) means updates made by the patching workflow, e.g.
     # setting the ticket in progress or resolving it, never re-trigger it.
+    #
+    # No instance: block on purpose. The plugin reads SN_HOST / SN_API_KEY
+    # from the environment (injected by the ServiceNow credential attached to
+    # the activation). Values set under instance: override the env vars, so
+    # an empty api_key there replaces the real key and the plugin falls back
+    # to basic auth, which fails with a 401.
     - name: Watch for new incidents
       servicenow.itsm.records:
-        instance:
-          host: "{{ sn_instance }}"
-          api_key: "{{ sn_api_key }}"
         table: incident
         timestamp_field: sys_created_on
         # Second guard: only incidents still in the New state (1).
