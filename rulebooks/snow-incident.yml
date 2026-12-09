@@ -29,3 +29,7 @@
         run_workflow_template:
           name: EDA Triggered - OS upgrade workflow
           organization: Default
+          job_args:
+            extra_vars:
+              reboot_allowed: "no"
+              reboot_serial: "1"
