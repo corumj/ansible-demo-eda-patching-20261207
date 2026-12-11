@@ -1,0 +1,69 @@
+---
+# Create or update a ServiceNow CMDB Linux server CI for each host, from its
+# ansible_facts. The CI name is the inventory hostname, so incidents that
+# reference the CI can be matched back to an AAP inventory host.
+#
+# Credentials: the ServiceNow API key credential (SN_HOST / SN_API_KEY), plus
+# the usual Machine credential to gather facts. Creating CIs needs the itil or
+# asset role on the ServiceNow integration user.
+#
+# cmdb_hosts: host pattern to update (default: the demo group).
+- name: Update ServiceNow CMDB from ansible_facts
+  hosts: "{{ cmdb_hosts | default('demo') }}"
+  become: true  # product serial and some hardware facts are root-only
+  gather_facts: false
+
+  vars:
+    # Block devices that are not real disks
+    __cmdb_update_skip_devices: '^(loop|ram|sr|zram|dm-|md)'
+    # Total size of the real disks, in bytes
+    __cmdb_update_disk_bytes: >-
+      {% set ns = namespace(total=0) %}
+      {% for name, dev in ansible_facts['devices'].items() if name is not match(__cmdb_update_skip_devices) %}
+      {%   set ns.total = ns.total + (dev['sectors'] | int) * (dev['sectorsize'] | int) %}
+      {% endfor %}
+      {{ ns.total }}
+
+  tasks:
+    - name: Gather facts
+      ansible.builtin.setup:
+        gather_subset:
+          - min
+          - hardware
+          - network
+          - virtual
+
+    - name: Create or update the configuration item  # noqa: args[module] (host comes from SN_HOST)
+      servicenow.itsm.configuration_item:
+        name: "{{ inventory_hostname }}"
+        sys_class_name: cmdb_ci_linux_server
+        short_description: >-
+          {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+          ({{ ansible_facts['architecture'] }}), managed by Ansible Automation Platform
+        ip_address: "{{ ansible_facts['default_ipv4']['address'] | default(omit) }}"
+        mac_address: "{{ ansible_facts['default_ipv4']['macaddress'] | default(omit) }}"
+        serial_number: "{{ ansible_facts['product_serial'] | default('') | regex_replace('^(NA|None)$', '') or omit }}"
+        install_status: installed
+        operational_status: operational
+        other:
+          host_name: "{{ ansible_facts['hostname'] }}"
+          fqdn: "{{ ansible_facts['fqdn'] }}"
+          dns_domain: "{{ ansible_facts['domain'] }}"
+          os: "{{ ansible_facts['distribution'] }}"
+          os_version: "{{ ansible_facts['distribution_version'] }}"
+          kernel_release: "{{ ansible_facts['kernel'] }}"
+          cpu_count: "{{ ansible_facts['processor_count'] }}"
+          cpu_core_count: "{{ ansible_facts['processor_cores'] }}"
+          cpu_name: "{{ ansible_facts['processor'][2] | default('') }}"
+          ram: "{{ ansible_facts['memtotal_mb'] }}"  # MB
+          disk_space: "{{ (__cmdb_update_disk_bytes | int / 1024**3) | round(1) }}"  # GB
+          virtual: "{{ ansible_facts['virtualization_role'] | default('') == 'guest' }}"
+      delegate_to: localhost
+      become: false
+      register: __cmdb_update_ci
+
+    - name: Show the CI
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Updated' if __cmdb_update_ci is changed else 'Unchanged' }}:
+          {{ __cmdb_update_ci['record']['name'] }} (sys_id {{ __cmdb_update_ci['record']['sys_id'] }})
