@@ -1,0 +1,188 @@
+---
+# Configure AAP for the patching demo: job templates and the EDA-triggered
+# OS upgrade workflow.
+#
+# Run it as an AAP job template from the project that holds this repo, with a
+# "Red Hat Ansible Automation Platform" credential attached (it injects the
+# CONTROLLER_* settings the ansible.controller modules read).
+#
+# Expects these to exist already: the project (aap_project_name), the
+# organization and inventory named below, and the
+# credentials "JPC - Demo SSH Key" (Machine) and "ServiceNow" (custom
+# ServiceNow API key type).
+- name: Configure AAP for the EDA patching demo
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    aap_organization: Default
+    aap_inventory: OpenShift Virtualization Inventory
+    aap_execution_environment: Demo EE
+    aap_execution_environment_image: quay.io/jerrycorum/demo_ee
+    aap_machine_credential: JPC - Demo SSH Key
+    aap_servicenow_credential: ServiceNow
+
+    # The existing project that holds this repo (the one running this playbook)
+    aap_project_name: EDA Patching Demo
+
+    # Must match run_workflow_template.name in rulebooks/snow-incident.yml
+    aap_workflow_name: EDA Triggered - OS upgrade workflow
+
+    # Seconds to wait for approval before the approval node fails (0 = forever)
+    aap_approval_timeout: 3600
+
+    # host: needs the Machine credential; snow: needs the ServiceNow credential
+    aap_job_templates:
+      - name: Patching - Capture pre-upgrade baseline
+        playbook: playbooks/pre-upgrade-baseline.yml
+        creds: [host]
+      - name: Patching - List available updates
+        playbook: playbooks/updates.yml
+        job_type: check  # check mode: reports what would change, installs nothing
+        creds: [host]
+      - name: Patching - Mark ServiceNow ticket in progress
+        playbook: playbooks/snow-ticket-in-progress.yml
+        creds: [snow]
+      - name: Patching - Apply updates
+        playbook: playbooks/updates.yml
+        creds: [host]
+      - name: Patching - Reboot if needed
+        playbook: playbooks/reboot-if-needed.yml
+        creds: [host]
+      - name: Patching - Validate OS
+        playbook: playbooks/post-upgrade-validate-os.yml
+        creds: [host]
+      - name: Patching - Validate Apache
+        playbook: playbooks/post-upgrade-validate-apache.yml
+        creds: [host]
+      - name: Patching - Close ServiceNow ticket
+        playbook: playbooks/snow-ticket-close.yml
+        creds: [snow]
+      # Standalone, not part of the workflow
+      - name: ServiceNow - Update CMDB from facts
+        playbook: playbooks/cmdb-update.yml
+        creds: [host, snow]
+
+    __aap_cred_names:
+      host: "{{ aap_machine_credential }}"
+      snow: "{{ aap_servicenow_credential }}"
+    __aap_org: {name: "{{ aap_organization }}"}
+
+  tasks:
+    - name: Create the execution environment
+      ansible.controller.execution_environment:
+        name: "{{ aap_execution_environment }}"
+        description: servicenow.itsm, ansible.posix and friends for the patching demo
+        organization: "{{ aap_organization }}"
+        image: "{{ aap_execution_environment_image }}"
+        # No tag means :latest, so check the registry for a newer image each run
+        pull: "{{ 'missing' if aap_execution_environment_image | regex_search(':[^/]+$') else 'always' }}"
+        state: present
+
+    - name: Create the job templates
+      ansible.controller.job_template:
+        name: "{{ item['name'] }}"
+        organization: "{{ aap_organization }}"
+        project: "{{ aap_project_name }}"
+        playbook: "{{ item['playbook'] }}"
+        job_type: "{{ item['job_type'] | default('run') }}"
+        inventory: "{{ aap_inventory }}"
+        execution_environment: "{{ aap_execution_environment }}"
+        credentials: "{{ item['creds'] | map('extract', __aap_cred_names) | list }}"
+        state: present
+      loop: "{{ aap_job_templates }}"
+      loop_control:
+        label: "{{ item['name'] }}"
+
+    # Baseline -> list updates -> approval -> ticket in progress -> patch ->
+    # reboot -> validate OS + validate Apache -> close ticket.
+    # The close node is reached with "always" links and converges on ANY
+    # parent, so the ticket is updated even when patching or validation fails.
+    - name: Create the workflow
+      ansible.controller.workflow_job_template:
+        name: "{{ aap_workflow_name }}"
+        description: OS patching with approval, validation and ServiceNow updates. Launched by EDA.
+        organization: "{{ aap_organization }}"
+        inventory: "{{ aap_inventory }}"
+        # EDA passes ansible_eda (the incident) as extra vars; without this AAP drops it
+        ask_variables_on_launch: true
+        survey_enabled: true
+        survey_spec: "{{ lookup('ansible.builtin.file', 'files/surveys/patching-workflow-survey.yml') | from_yaml }}"
+        state: present
+        workflow_nodes:
+          - identifier: baseline
+            unified_job_template:
+              name: Patching - Capture pre-upgrade baseline
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: list_updates}]
+
+          - identifier: list_updates
+            unified_job_template:
+              name: Patching - List available updates
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: approval}]
+
+          - identifier: approval
+            unified_job_template:
+              name: Approve OS patching
+              description: Review the "List available updates" job output, then approve or deny.
+              type: workflow_approval
+              timeout: "{{ aap_approval_timeout }}"
+            related:
+              success_nodes: [{identifier: ticket_in_progress}]
+              # Denied or timed out: still report back on the ticket
+              failure_nodes: [{identifier: close_ticket}]
+
+          - identifier: ticket_in_progress
+            unified_job_template:
+              name: Patching - Mark ServiceNow ticket in progress
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: apply_updates}]
+
+          - identifier: apply_updates
+            unified_job_template:
+              name: Patching - Apply updates
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: reboot}]
+              failure_nodes: [{identifier: close_ticket}]
+
+          - identifier: reboot
+            unified_job_template:
+              name: Patching - Reboot if needed
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              # Validate even when the reboot step failed, so the report shows why
+              always_nodes: [{identifier: validate_os}, {identifier: validate_apache}]
+
+          - identifier: validate_os
+            unified_job_template:
+              name: Patching - Validate OS
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              always_nodes: [{identifier: close_ticket}]
+
+          - identifier: validate_apache
+            unified_job_template:
+              name: Patching - Validate Apache
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              always_nodes: [{identifier: close_ticket}]
+
+          - identifier: close_ticket
+            all_parents_must_converge: false  # convergence: Any
+            unified_job_template:
+              name: Patching - Close ServiceNow ticket
+              type: job_template
+              organization: "{{ __aap_org }}"
