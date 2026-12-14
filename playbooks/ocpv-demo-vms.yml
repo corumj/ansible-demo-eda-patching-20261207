@@ -1,0 +1,195 @@
+---
+# Create (or tear down) the patching demo VMs in OpenShift Virtualization with
+# the certified redhat.openshift_virtualization collection.
+#
+#   ocpv_state: present (default)  create 2 Debian 13 + 2 RHEL 10 VMs and wait
+#                                  until they are running
+#   ocpv_state: absent             delete every VM this playbook created (by
+#                                  label), together with its root disk
+#
+# Credentials: an "OpenShift or Kubernetes API Bearer Token" credential; it
+# injects the K8S_AUTH_* variables the modules read. Run it on an EE with
+# redhat.openshift_virtualization and the kubernetes Python library.
+#
+# Each VM is labelled demo=true and role=webserver, plus vm.kubevirt.io/os, so
+# the kubevirt inventory source puts it in demo, webservers and debian / rhel.
+# Sync the inventory source after creating or deleting VMs.
+- name: Manage the patching demo VMs in OpenShift Virtualization
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    ocpv_state: present
+    ocpv_namespace: virtualmachines
+
+    # Public key cloud-init installs for the login user. Use the public half
+    # of the "JPC - Demo SSH Key" Machine credential.
+    ocpv_ssh_public_key: ""
+
+    ocpv_vms:
+      - {name: demo-debian-1, os: debian}
+      - {name: demo-debian-2, os: debian}
+      - {name: demo-rhel-1, os: rhel}
+      - {name: demo-rhel-2, os: rhel}
+
+    ocpv_cpu_cores: 1
+    ocpv_memory: 2Gi
+    ocpv_disk_size: 30Gi
+
+    # Per-OS settings. Debian imports the genericcloud image; RHEL 10 clones
+    # the cluster's built-in boot source (needs no download).
+    ocpv_os:
+      debian:
+        os_label: debian13
+        user: debian
+        disk_source:
+          source:
+            http:
+              url: https://cloud.debian.org/images/cloud/trixie/20260722-2547/debian-13-genericcloud-amd64-20260722-2547.qcow2
+        extra_cloud_config: |
+          package_update: true
+          packages:
+            - qemu-guest-agent
+          runcmd:
+            - systemctl enable --now qemu-guest-agent
+      rhel:
+        os_label: rhel10
+        user: cloud-user
+        disk_source:
+          sourceRef:
+            kind: DataSource
+            name: rhel10
+            namespace: openshift-virtualization-os-images
+        # The RHEL guest image ships qemu-guest-agent; packages can't be
+        # installed until the host is registered (rhel-register.yml).
+        extra_cloud_config: |
+          runcmd:
+            - systemctl enable --now qemu-guest-agent
+
+    # Marks the VMs this playbook owns; teardown only deletes these.
+    __ocpv_owner_label: {app.kubernetes.io/managed-by: eda-patching-demo}
+
+  tasks:
+    - name: Create the demo VMs
+      when: ocpv_state == 'present'
+      block:
+        - name: Require an SSH public key
+          ansible.builtin.assert:
+            that: ocpv_ssh_public_key | trim is match('^(ssh-|ecdsa-)')
+            fail_msg: Set ocpv_ssh_public_key to the public key matching the Machine credential.
+            quiet: true
+
+        - name: Check that the RHEL 10 boot source exists
+          kubernetes.core.k8s_info:
+            api_version: cdi.kubevirt.io/v1beta1
+            kind: DataSource
+            name: "{{ ocpv_os['rhel']['disk_source']['sourceRef']['name'] }}"
+            namespace: "{{ ocpv_os['rhel']['disk_source']['sourceRef']['namespace'] }}"
+          register: __ocpv_rhel_source
+          when: ocpv_vms | selectattr('os', 'eq', 'rhel') | list | length > 0
+
+        - name: Require the RHEL 10 boot source
+          ansible.builtin.assert:
+            that: __ocpv_rhel_source['resources'] | length > 0
+            fail_msg: >-
+              DataSource {{ ocpv_os['rhel']['disk_source']['sourceRef']['namespace'] }}/{{
+              ocpv_os['rhel']['disk_source']['sourceRef']['name'] }} not found. Check
+              Virtualization > Bootable volumes for the RHEL 10 boot source name, and
+              set ocpv_os.rhel.disk_source.sourceRef to match.
+            quiet: true
+          when: __ocpv_rhel_source is not skipped
+
+        - name: Create the VM and wait until it is running
+          redhat.openshift_virtualization.kubevirt_vm:
+            name: "{{ item['name'] }}"
+            namespace: "{{ ocpv_namespace }}"
+            state: present
+            run_strategy: Always
+            labels: "{{ __ocpv_labels }}"
+            data_volume_templates:
+              - metadata:
+                  name: "{{ item['name'] }}-rootdisk"
+                spec: "{{ __ocpv_os['disk_source'] | combine({'storage': {'resources': {'requests': {'storage': ocpv_disk_size}}}}) }}"
+            spec:
+              domain:
+                cpu:
+                  cores: "{{ ocpv_cpu_cores }}"
+                memory:
+                  guest: "{{ ocpv_memory }}"
+                devices:
+                  disks:
+                    - {name: rootdisk, bootOrder: 1, disk: {bus: virtio}}
+                    - {name: cloudinitdisk, disk: {bus: virtio}}
+                  interfaces:
+                    - {name: default, masquerade: {}, model: virtio}
+                  rng: {}
+                features:
+                  acpi: {}
+                  smm: {enabled: true}
+                firmware:
+                  bootloader:
+                    efi: {secureBoot: false}
+              networks:
+                - {name: default, pod: {}}
+              volumes:
+                - name: rootdisk
+                  dataVolume:
+                    name: "{{ item['name'] }}-rootdisk"
+                - name: cloudinitdisk
+                  cloudInitNoCloud:
+                    userData: |-
+                      #cloud-config
+                      hostname: {{ item['name'] }}
+                      user: {{ __ocpv_os['user'] }}
+                      ssh_authorized_keys:
+                        - {{ ocpv_ssh_public_key | trim }}
+                      {{ __ocpv_os['extra_cloud_config'] }}
+            wait: true
+            wait_timeout: 900  # the Debian image download can take a while
+          vars:
+            __ocpv_os: "{{ ocpv_os[item['os']] }}"
+            __ocpv_labels: >-
+              {{ __ocpv_owner_label | combine({
+                   'app': item['name'],
+                   'demo': 'true',
+                   'role': 'webserver',
+                   'vm.kubevirt.io/os': __ocpv_os['os_label']}) }}
+          loop: "{{ ocpv_vms }}"
+          loop_control:
+            label: "{{ item['name'] }} ({{ item['os'] }})"
+
+        - name: Show next steps
+          ansible.builtin.debug:
+            msg: >-
+              {{ ocpv_vms | length }} VM(s) running in {{ ocpv_namespace }}. Sync the
+              OpenShift Virtualization inventory source, then run debian_repos.yml,
+              rhel-register.yml and install-apache.yml.
+
+    - name: Tear down the demo VMs
+      when: ocpv_state == 'absent'
+      block:
+        - name: Find the VMs this playbook created
+          redhat.openshift_virtualization.kubevirt_vm_info:
+            namespace: "{{ ocpv_namespace }}"
+            label_selectors:
+              - "{{ __ocpv_owner_label.items() | map('join', '=') | first }}"
+          register: __ocpv_existing
+
+        - name: Delete the VM and its root disk
+          redhat.openshift_virtualization.kubevirt_vm:
+            name: "{{ item['metadata']['name'] }}"
+            namespace: "{{ ocpv_namespace }}"
+            state: absent
+            wait: true
+            wait_timeout: 300
+          loop: "{{ __ocpv_existing['resources'] }}"
+          loop_control:
+            label: "{{ item['metadata']['name'] }}"
+
+        - name: Show what was removed
+          ansible.builtin.debug:
+            msg: >-
+              Deleted {{ __ocpv_existing['resources'] | length }} VM(s):
+              {{ __ocpv_existing['resources'] | map(attribute='metadata.name') | join(', ') or 'none' }}.
+              Sync the inventory source, then run cmdb-retire.yml to retire their CIs.
