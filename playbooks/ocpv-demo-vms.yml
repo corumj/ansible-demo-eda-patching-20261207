@@ -14,6 +14,10 @@
 # Each VM is labelled demo=true and role=webserver, plus vm.kubevirt.io/os, so
 # the kubevirt inventory source puts it in demo, webservers and debian / rhel.
 # Sync the inventory source after creating or deleting VMs.
+#
+# SSH access: the public key comes from a Secret in the VM namespace (the same
+# one console-created VMs use), injected through cloud-init by OpenShift
+# Virtualization. Set ocpv_ssh_key_secret if the Secret is named differently.
 - name: Manage the patching demo VMs in OpenShift Virtualization
   hosts: localhost
   connection: local
@@ -23,26 +27,46 @@
     ocpv_state: present
     ocpv_namespace: virtualmachines
 
-    # Public key cloud-init installs for the login user. Use the public half
-    # of the "JPC - Demo SSH Key" Machine credential.
-    ocpv_ssh_public_key: ""
+    # Secret in ocpv_namespace holding the SSH public key for the login user
+    # (the public half of the "JPC - Demo SSH Key" Machine credential).
+    ocpv_ssh_key_secret: jpc-vm-public-ssh-key
 
+    # os: debian (Debian 13), rhel (RHEL 10) or rhel9 (RHEL 9)
     ocpv_vms:
       - {name: demo-debian-1, os: debian}
       - {name: demo-debian-2, os: debian}
       - {name: demo-rhel-1, os: rhel}
       - {name: demo-rhel-2, os: rhel}
 
-    ocpv_cpu_cores: 1
-    ocpv_memory: 2Gi
     ocpv_disk_size: 30Gi
 
-    # Per-OS settings. Debian imports the genericcloud image; RHEL 10 clones
-    # the cluster's built-in boot source (needs no download).
+    # Per-OS settings. Debian imports the genericcloud image and is sized by
+    # hand (there is no Debian preference). RHEL 10 clones the cluster's
+    # built-in boot source and is sized by instancetype + preference, the same
+    # combination the console uses; the preference supplies the RHEL-tested
+    # devices, firmware and machine type.
     ocpv_os:
       debian:
         os_label: debian13
         user: debian
+        domain:
+          # Same memory as the RHEL VMs (u1.medium); the template default of
+          # 1 vCPU / 2Gi boots but is tight during apt upgrades
+          cpu: {cores: 2, sockets: 1, threads: 1}
+          memory: {guest: 4Gi}
+          devices:
+            disks:
+              - {name: rootdisk, bootOrder: 1, disk: {bus: virtio}}
+              - {name: cloudinitdisk, disk: {bus: virtio}}
+            interfaces:
+              - {name: default, masquerade: {}, model: virtio}
+            rng: {}
+          features:
+            acpi: {}
+            smm: {enabled: true}
+          firmware:
+            bootloader:
+              efi: {secureBoot: false}
         disk_source:
           source:
             http:
@@ -55,17 +79,36 @@
             - systemctl enable --now qemu-guest-agent
       rhel:
         os_label: rhel10
-        user: cloud-user
+        user: rhel  # same as console-created RHEL VMs
+        instancetype: {kind: VirtualMachineClusterInstancetype, name: u1.medium}  # 1 vCPU, 4Gi
+        preference: {kind: VirtualMachineClusterPreference, name: rhel.10}
+        # CPU and memory come from the instancetype and must not be set here
+        domain:
+          devices:
+            interfaces:
+              - {name: default, masquerade: {}}
         disk_source:
           sourceRef:
             kind: DataSource
             name: rhel10
             namespace: openshift-virtualization-os-images
-        # The RHEL guest image ships qemu-guest-agent; packages can't be
-        # installed until the host is registered (rhel-register.yml).
-        extra_cloud_config: |
-          runcmd:
-            - systemctl enable --now qemu-guest-agent
+        # The RHEL 10 image already runs qemu-guest-agent
+        extra_cloud_config: ""
+      rhel9:
+        os_label: rhel9
+        user: rhel
+        instancetype: {kind: VirtualMachineClusterInstancetype, name: u1.medium}
+        preference: {kind: VirtualMachineClusterPreference, name: rhel.9}
+        domain:
+          devices:
+            interfaces:
+              - {name: default, masquerade: {}}
+        disk_source:
+          sourceRef:
+            kind: DataSource
+            name: rhel9
+            namespace: openshift-virtualization-os-images
+        extra_cloud_config: ""
 
     # Marks the VMs this playbook owns; teardown only deletes these.
     __ocpv_owner_label: {app.kubernetes.io/managed-by: eda-patching-demo}
@@ -74,31 +117,51 @@
     - name: Create the demo VMs
       when: ocpv_state == 'present'
       block:
-        - name: Require an SSH public key
+        - name: Look up the SSH public key secret
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Secret
+            name: "{{ ocpv_ssh_key_secret }}"
+            namespace: "{{ ocpv_namespace }}"
+          register: __ocpv_ssh_secret
+          no_log: true  # the result contains the secret's data
+
+        - name: Require the SSH public key secret
           ansible.builtin.assert:
-            that: ocpv_ssh_public_key | trim is match('^(ssh-|ecdsa-)')
-            fail_msg: Set ocpv_ssh_public_key to the public key matching the Machine credential.
+            that: __ocpv_ssh_secret['resources'] | length > 0
+            fail_msg: >-
+              Secret {{ ocpv_namespace }}/{{ ocpv_ssh_key_secret }} not found. Create it
+              (Virtualization > Overview > Settings > User > Manage SSH keys, or
+              oc create secret generic <name> --from-file=key=<public key file>)
+              and set ocpv_ssh_key_secret to its name.
             quiet: true
 
-        - name: Check that the RHEL 10 boot source exists
+        # Built-in boot sources (DataSources) used by the requested VMs
+        - name: Check that the boot sources exist
           kubernetes.core.k8s_info:
             api_version: cdi.kubevirt.io/v1beta1
             kind: DataSource
-            name: "{{ ocpv_os['rhel']['disk_source']['sourceRef']['name'] }}"
-            namespace: "{{ ocpv_os['rhel']['disk_source']['sourceRef']['namespace'] }}"
-          register: __ocpv_rhel_source
-          when: ocpv_vms | selectattr('os', 'eq', 'rhel') | list | length > 0
+            name: "{{ item['name'] }}"
+            namespace: "{{ item['namespace'] }}"
+          register: __ocpv_sources
+          loop: >-
+            {{ ocpv_vms | map(attribute='os') | unique | map('extract', ocpv_os)
+               | map(attribute='disk_source') | selectattr('sourceRef', 'defined')
+               | map(attribute='sourceRef') | list }}
+          loop_control:
+            label: "{{ item['namespace'] }}/{{ item['name'] }}"
 
-        - name: Require the RHEL 10 boot source
+        - name: Require every boot source
           ansible.builtin.assert:
-            that: __ocpv_rhel_source['resources'] | length > 0
+            that: __ocpv_missing | length == 0
             fail_msg: >-
-              DataSource {{ ocpv_os['rhel']['disk_source']['sourceRef']['namespace'] }}/{{
-              ocpv_os['rhel']['disk_source']['sourceRef']['name'] }} not found. Check
-              Virtualization > Bootable volumes for the RHEL 10 boot source name, and
-              set ocpv_os.rhel.disk_source.sourceRef to match.
+              Boot source(s) not found: {{ __ocpv_missing | join(', ') }}. Check
+              Virtualization > Bootable volumes and set ocpv_os.<os>.disk_source.sourceRef to match.
             quiet: true
-          when: __ocpv_rhel_source is not skipped
+          vars:
+            __ocpv_missing: >-
+              {{ __ocpv_sources['results'] | rejectattr('resources') | map(attribute='item')
+                 | map(attribute='name') | list }}
 
         - name: Create the VM and wait until it is running
           redhat.openshift_virtualization.kubevirt_vm:
@@ -111,25 +174,19 @@
               - metadata:
                   name: "{{ item['name'] }}-rootdisk"
                 spec: "{{ __ocpv_os['disk_source'] | combine({'storage': {'resources': {'requests': {'storage': ocpv_disk_size}}}}) }}"
+            instancetype: "{{ __ocpv_os['instancetype'] | default(omit) }}"
+            preference: "{{ __ocpv_os['preference'] | default(omit) }}"
             spec:
-              domain:
-                cpu:
-                  cores: "{{ ocpv_cpu_cores }}"
-                memory:
-                  guest: "{{ ocpv_memory }}"
-                devices:
-                  disks:
-                    - {name: rootdisk, bootOrder: 1, disk: {bus: virtio}}
-                    - {name: cloudinitdisk, disk: {bus: virtio}}
-                  interfaces:
-                    - {name: default, masquerade: {}, model: virtio}
-                  rng: {}
-                features:
-                  acpi: {}
-                  smm: {enabled: true}
-                firmware:
-                  bootloader:
-                    efi: {secureBoot: false}
+              domain: "{{ __ocpv_os['domain'] }}"
+              # OpenShift Virtualization adds the key(s) from the Secret to the
+              # cloud-init user data for the login user
+              accessCredentials:
+                - sshPublicKey:
+                    source:
+                      secret:
+                        secretName: "{{ ocpv_ssh_key_secret }}"
+                    propagationMethod:
+                      noCloud: {}
               networks:
                 - {name: default, pod: {}}
               volumes:
@@ -142,8 +199,6 @@
                       #cloud-config
                       hostname: {{ item['name'] }}
                       user: {{ __ocpv_os['user'] }}
-                      ssh_authorized_keys:
-                        - {{ ocpv_ssh_public_key | trim }}
                       {{ __ocpv_os['extra_cloud_config'] }}
             wait: true
             wait_timeout: 900  # the Debian image download can take a while
