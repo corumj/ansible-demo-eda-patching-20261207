@@ -1,0 +1,40 @@
+---
+# OpenShift Virtualization inventory for the patching demo. The file name must
+# end in kubevirt.yml for the plugin to accept it (AAP: "Sourced from a
+# Project" inventory source pointing at this file). Needs an EE with
+# redhat.openshift_virtualization and the kubernetes Python library
+# (demo_ee:1.6), plus an OpenShift / Kubernetes bearer token credential.
+plugin: redhat.openshift_virtualization.kubevirt
+namespaces:
+  - virtualmachines
+strict: false
+
+compose:
+  # OS of the VM, most reliable first:
+  #   1. the guest agent's report on a running VM (works for unlabelled
+  #      console-created VMs too)
+  #   2. the vm.kubevirt.io/os label (VMs from ocpv-demo-vms.yml)
+  #   3. the template the VM was created from (stopped template VMs)
+  vm_os_hint: >-
+    (vmi_guest_os_info | default({})).get('id')
+    or (vm_labels | default({})).get('vm.kubevirt.io/os')
+    or (vmi_labels | default({})).get('vm.kubevirt.io/os')
+    or (vm_labels | default({})).get('vm.kubevirt.io/template', '')
+  # Login user: "debian" from the Debian cloud-init, "rhel" for console and
+  # ocpv-demo-vms.yml RHEL VMs. compose entries can't see each other (only
+  # groups can see vm_os_hint), so the OS lookup is repeated here.
+  ansible_user: >-
+    'debian' if (
+      (vmi_guest_os_info | default({})).get('id')
+      or (vm_labels | default({})).get('vm.kubevirt.io/os')
+      or (vmi_labels | default({})).get('vm.kubevirt.io/os')
+      or (vm_labels | default({})).get('vm.kubevirt.io/template', '')
+    ) is match('debian') else 'rhel'
+
+# demo and webservers are opt-in labels on the VM (ocpv-demo-vms.yml sets
+# both): oc label vm <name> -n virtualmachines demo=true role=webserver
+groups:
+  demo: (vm_labels | default({})).get('demo') == 'true'
+  debian: vm_os_hint is match('debian')
+  rhel: vm_os_hint is match('rhel')
+  webservers: (vm_labels | default({})).get('role') == 'webserver'
