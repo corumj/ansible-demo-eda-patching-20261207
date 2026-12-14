@@ -49,7 +49,7 @@ failure and warning.
 | `servicenow_ticket_aap_url` | `""` | AAP base URL. When set, notes link to the workflow job output |
 | `servicenow_ticket_assigned_to` / `servicenow_ticket_assignment_group` | `""` | Optional assignment when work starts. Use sys_ids. Empty leaves them unchanged |
 | `servicenow_ticket_close_state` | `resolved` | State when everything passed |
-| `servicenow_ticket_close_code` | `Solution provided` | Close code when resolving |
+| `servicenow_ticket_close_code` | `Resolved – Permanent Fix Applied` | Close code when resolving. Use the stored **value** from the Resolution code choice list (right-click > Show Choice List), not the label. ServiceNow ignores unknown values and the resolve fails |
 | `servicenow_ticket_failed_state` | `in_progress` | State when validation failed (`in_progress` or `on_hold`) |
 | `servicenow_ticket_failed_hold_reason` | `awaiting_change` | Hold reason when the failed state is `on_hold` |
 | `servicenow_ticket_failed_assigned_to` / `servicenow_ticket_failed_assignment_group` | `""` | Optional reassignment when validation failed. Use sys_ids. Empty leaves them unchanged |

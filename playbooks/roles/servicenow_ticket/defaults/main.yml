@@ -17,11 +17,11 @@ servicenow_ticket_in_progress_state: in_progress
 
 # Incident state, close code used when every validation passed.
 servicenow_ticket_close_state: resolved
-# Resolution code (mandatory on resolve). Values servicenow.itsm accepts:
-# Solution provided, Workaround provided, Resolved by change, Resolved by
-# problem, Resolved by caller, Known error, Duplicate, User error. Older
-# values such as "Solved (Permanently)" are dropped and the update fails.
-servicenow_ticket_close_code: Solution provided
+# Resolution code (mandatory on resolve). Use the choice list's stored VALUE,
+# not its label (Resolution code > right-click > Show Choice List). ServiceNow
+# silently ignores values that aren't in the list, and the resolve then fails
+# with "mandatory: Resolution code". This instance's value uses an en dash (–).
+servicenow_ticket_close_code: "Resolved – Permanent Fix Applied"
 
 # Incident state used when validation failed or results are missing. The
 # report is added as a work note and the ticket stays open.

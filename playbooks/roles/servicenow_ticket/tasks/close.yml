@@ -11,6 +11,10 @@
     state: "{{ servicenow_ticket_close_state }}"
     close_code: "{{ servicenow_ticket_close_code }}"
     close_notes: "{{ __servicenow_ticket_report }}"
+    # servicenow.itsm only knows a fixed set of close codes and warns about
+    # others; register this instance's value so it is sent without a warning.
+    incident_mapping:
+      close_code: "{{ {servicenow_ticket_close_code: servicenow_ticket_close_code} }}"
   when: __servicenow_ticket_passed | bool
 
 - name: close | Add report and keep the incident open  # noqa: args[module] (host comes from SN_HOST)
