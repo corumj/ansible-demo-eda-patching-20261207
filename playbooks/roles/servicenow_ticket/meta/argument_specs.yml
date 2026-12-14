@@ -35,7 +35,7 @@ argument_specs:
         description: Incident state when every validation passed.
       servicenow_ticket_close_code:
         type: str
-        default: Solved (Permanently)
+        default: Solution provided
         description: Close code when resolving.
       servicenow_ticket_failed_state:
         type: str

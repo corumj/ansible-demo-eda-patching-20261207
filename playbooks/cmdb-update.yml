@@ -7,9 +7,10 @@
 # the usual Machine credential to gather facts. Creating CIs needs the itil or
 # asset role on the ServiceNow integration user.
 #
-# cmdb_hosts: host pattern to update (default: the demo group).
+# cmdb_hosts: host pattern to update (default: the demo group). It is always
+# intersected with demo, so hosts outside that group are never touched.
 - name: Update ServiceNow CMDB from ansible_facts
-  hosts: "{{ cmdb_hosts | default('demo') }}"
+  hosts: "{{ cmdb_hosts | default('demo') }}:&demo"
   become: true  # product serial and some hardware facts are root-only
   gather_facts: false
 
