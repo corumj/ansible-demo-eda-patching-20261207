@@ -17,6 +17,27 @@
         name: "{{ __install_apache_name }}"
         state: present
 
+    # Without an index.html, RHEL's httpd serves its welcome page with a 403
+    # (welcome.conf), which fails the validate_apache HTTP check. Same path on
+    # Debian and RHEL.
+    - name: Deploy the demo index page
+      ansible.builtin.copy:
+        dest: /var/www/html/index.html
+        content: |
+          <!DOCTYPE html>
+          <html>
+          <head><title>{{ inventory_hostname }}</title></head>
+          <body>
+          <h1>Patching demo web server</h1>
+          <p>Host: {{ inventory_hostname }}<br>
+          OS: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}</p>
+          </body>
+          </html>
+        owner: root
+        group: root
+        mode: "0644"
+        setype: "{{ 'httpd_sys_content_t' if ansible_facts['selinux']['status'] | default('disabled') == 'enabled' else omit }}"
+
     - name: Start and enable Apache
       ansible.builtin.service:
         name: "{{ __install_apache_name }}"
