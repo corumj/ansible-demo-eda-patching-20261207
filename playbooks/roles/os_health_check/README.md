@@ -24,7 +24,7 @@ same no matter what application runs on the host.
 | Error-level journal messages | `journalctl -p err -b` | same | no (warning only) |
 | SELinux / AppArmor denials | `ausearch -m avc` | `journalctl -k --grep apparmor="DENIED"` | no |
 | Free disk space | `/`, `/boot`, `/var` ≥ 10% | same | yes |
-| Baseline regressions | services/ports gone since capture | same | yes |
+| Baseline regressions | boot-enabled services and ports gone since capture (idle on-demand services such as `rhsm.service` are warnings) | same | yes |
 
 Each `*_fatal` variable turns a check into a warning (`false`) or a failure
 (`true`). See `defaults/main.yml` and `meta/argument_specs.yml` for every option.

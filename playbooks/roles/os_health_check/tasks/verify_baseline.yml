@@ -16,7 +16,7 @@
 
     - name: baseline | Compute regressions
       ansible.builtin.set_fact:
-        __os_health_check_missing_services: >-
+        __os_health_check_stopped_services: >-
           {{ __os_health_check_baseline['services'] | default([])
              | difference(__os_health_check_state['services'])
              | reject('match', __os_health_check_ignored_services_regex) | list }}
@@ -24,6 +24,25 @@
           {{ __os_health_check_baseline['ports'] | default([])
              | difference(__os_health_check_state['ports'])
              | difference(os_health_check_ignored_ports | map('string') | list) | list }}
+
+    # Only services that start at boot (or were uninstalled) must be running
+    # again. On-demand units (D-Bus / socket activated, e.g. rhsm.service) are
+    # often running at capture time and idle after a reboot; that is not a
+    # regression, so they are reported as warnings.
+    - name: baseline | Split stopped services into regressions and on-demand units
+      ansible.builtin.set_fact:
+        __os_health_check_missing_services: >-
+          {{ __os_health_check_stopped_services
+             | reject('in', __os_health_check_on_demand) | list }}
+        __os_health_check_idle_services: >-
+          {{ __os_health_check_stopped_services
+             | select('in', __os_health_check_on_demand) | list }}
+      vars:
+        __os_health_check_on_demand: >-
+          {{ ansible_facts['services'] | dict2items
+             | selectattr('value.status', 'defined')
+             | selectattr('value.status', 'in', ['static', 'indirect', 'disabled', 'transient'])
+             | map(attribute='key') | list }}
 
     - name: baseline | Show baseline details
       ansible.builtin.debug:
@@ -40,6 +59,15 @@
           {{ __os_health_check_missing_services | join(', ') }}
         __os_health_check_fatal: "{{ os_health_check_baseline_fatal }}"
       when: __os_health_check_missing_services | length > 0
+
+    - name: baseline | Report on-demand services that are idle now
+      ansible.builtin.include_tasks: _record.yml
+      vars:
+        __os_health_check_finding: >-
+          On-demand services running before the upgrade are idle now (not a regression):
+          {{ __os_health_check_idle_services | join(', ') }}
+        __os_health_check_fatal: false
+      when: __os_health_check_idle_services | length > 0
 
     - name: baseline | Flag ports no longer listening
       ansible.builtin.include_tasks: _record.yml
