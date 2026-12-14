@@ -116,6 +116,10 @@
     # Marks the VMs this playbook owns; teardown only deletes these.
     __ocpv_owner_label: {app.kubernetes.io/managed-by: eda-patching-demo}
 
+    # IP of the pod network interface ("default" in the VM spec). The guest
+    # agent also reports interfaces that aren't in the spec, in any order.
+    __ocpv_ip_query: "status.interfaces[?name=='default' && ipAddress].ipAddress"
+
   tasks:
     - name: Create the demo VMs
       when: ocpv_state == 'present'
@@ -220,16 +224,21 @@
         # "Running" only means the VM process started. The guest agent
         # connecting means the OS has booted (and, on Debian, cloud-init has
         # installed the agent), so the network is up.
-        - name: Wait for the guest agent in each VM
+        - name: Wait for the guest agent and an IP address in each VM
           kubernetes.core.k8s_info:
             api_version: kubevirt.io/v1
             kind: VirtualMachineInstance
             name: "{{ item['name'] }}"
             namespace: "{{ ocpv_namespace }}"
-            wait: true
-            wait_condition: {type: AgentConnected, status: "True"}
-            wait_timeout: "{{ ocpv_boot_timeout }}"
-          register: __ocpv_vmis
+          register: __ocpv_vmi
+          until: >-
+            __ocpv_vmi['resources'] | length > 0
+            and __ocpv_vmi['resources'][0]['status']['conditions'] | default([])
+                | selectattr('type', 'equalto', 'AgentConnected')
+                | selectattr('status', 'equalto', 'True') | list | length > 0
+            and (__ocpv_vmi['resources'][0] | community.general.json_query(__ocpv_ip_query) or []) | length > 0
+          retries: "{{ (ocpv_boot_timeout | int / 10) | round(0, 'ceil') | int }}"
+          delay: 10
           loop: "{{ ocpv_vms }}"
           loop_control:
             label: "{{ item['name'] }}"
@@ -238,13 +247,15 @@
         # ansible_host), so don't hand over until sshd answers
         - name: Wait for SSH on each VM
           ansible.builtin.wait_for:
-            host: "{{ item['resources'][0]['status']['interfaces'][0]['ipAddress'] }}"
+            host: "{{ __ocpv_ip }}"
             port: 22
             search_regex: OpenSSH
             timeout: "{{ ocpv_boot_timeout }}"
-          loop: "{{ __ocpv_vmis['results'] }}"
+          vars:
+            __ocpv_ip: "{{ (item['resources'][0] | community.general.json_query(__ocpv_ip_query))[0] }}"
+          loop: "{{ __ocpv_vmi['results'] }}"
           loop_control:
-            label: "{{ item['item']['name'] }} ({{ item['resources'][0]['status']['interfaces'][0]['ipAddress'] }})"
+            label: "{{ item['item']['name'] }} ({{ __ocpv_ip }})"
 
         - name: Show next steps
           ansible.builtin.debug:
