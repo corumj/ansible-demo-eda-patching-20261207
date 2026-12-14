@@ -2,6 +2,7 @@
 Automated patching report: {{ 'SUCCESS' if __servicenow_ticket_passed else 'ATTENTION REQUIRED' }}
 {{ __servicenow_ticket_job_ref | trim }}
 Completed: {{ now(utc=true, fmt='%Y-%m-%d %H:%M:%S') }} UTC
+Target: {{ patch_target ~ ' (Configuration item on the incident)' if patch_target is defined else 'all hosts in the demo group' }}
 {% if __servicenow_ticket_problems | length > 0 %}
 
 Why the ticket was not resolved:
