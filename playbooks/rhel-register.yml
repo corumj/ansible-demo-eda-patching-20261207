@@ -7,16 +7,18 @@
 # rhc_register_org_id and rhc_register_activation_key.
 #
 # rhc_register_state: present (default), reconnect (force re-registration) or
-# absent (unregister).
+# absent (unregister). Defaults to absent when ocpv_state is absent, so the
+# demo build/teardown workflow unregisters the VMs before deleting them.
 - name: Register RHEL systems with Red Hat
   hosts: "rhel:&demo"
   become: true
   gather_facts: true
 
   vars:
-    rhc_register_state: present
-    rhc_register_org_id: ""
-    rhc_register_activation_key: ""
+    rhc_register_state: "{{ 'absent' if (ocpv_state | default('present')) == 'absent' else 'present' }}"
+    # Set by the credential; falls back to the demo workflow's survey answers
+    rhc_register_org_id: "{{ rhc_org_id | default('') }}"
+    rhc_register_activation_key: "{{ rhc_activation_key | default('') }}"
 
     # Inputs to redhat.rhel_system_roles.rhc
     rhc_state: "{{ rhc_register_state }}"

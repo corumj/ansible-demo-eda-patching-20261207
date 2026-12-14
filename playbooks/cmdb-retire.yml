@@ -21,6 +21,9 @@
     cmdb_retire_class: cmdb_ci_linux_server
     # Text cmdb-update.yml puts in every CI's short description
     cmdb_retire_marker: managed by Ansible Automation Platform
+    # Allow an empty group, retiring every CI this playbook manages. The demo
+    # teardown workflow (ocpv_state: absent) deletes every VM, so it sets this.
+    cmdb_retire_allow_empty: "{{ (ocpv_state | default('present')) == 'absent' }}"
 
     __cmdb_retire_hosts: "{{ groups[cmdb_retire_group] | default([]) }}"
 
@@ -28,10 +31,11 @@
     # An empty or missing group would otherwise retire every CI
     - name: Refuse to run against an empty inventory group
       ansible.builtin.assert:
-        that: __cmdb_retire_hosts | length > 0
+        that: __cmdb_retire_hosts | length > 0 or cmdb_retire_allow_empty | bool
         fail_msg: >-
           Inventory group '{{ cmdb_retire_group }}' is empty or missing, so every
-          CI would look destroyed. Check the job template's inventory.
+          CI would look destroyed. Check the job template's inventory, or set
+          cmdb_retire_allow_empty: true to retire them all.
         quiet: true
 
     - name: Find active CIs created by cmdb-update.yml  # noqa: args[module] (host comes from SN_HOST)

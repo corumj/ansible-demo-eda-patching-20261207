@@ -1,6 +1,6 @@
 ---
 - name: Configure standard Debian repositories (Debian 11, 12 and 13)
-  hosts: "debian"
+  hosts: "debian:&demo"
   become: true
   gather_facts: true
 

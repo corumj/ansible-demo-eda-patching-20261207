@@ -1,0 +1,36 @@
+---
+# Survey for the "Demo - Build or tear down environment" workflow. ocpv_state
+# reaches every node: ocpv-demo-vms.yml creates or deletes the VMs,
+# rhel-register.yml registers or unregisters, and cmdb-retire.yml is allowed to
+# retire every CI on teardown. rhc_org_id / rhc_activation_key feed
+# rhc-credential.yml, which creates the "RHC Registration" credential.
+name: Demo environment
+description: Build or tear down the patching demo VMs
+spec:
+  - question_name: Build or tear down?
+    question_description: >-
+      present creates the demo VMs and sets them up (repos, registration,
+      Apache, CMDB). absent unregisters the RHEL VMs, deletes every demo VM
+      and retires their CMDB entries.
+    variable: ocpv_state
+    type: multiplechoice
+    choices:
+      - present
+      - absent
+    default: present
+    required: true
+  - question_name: Red Hat organization ID
+    question_description: >-
+      For registering the RHEL VMs (console.redhat.com > Inventory > System
+      Configuration > Activation Keys). Leave empty to keep the existing
+      RHC Registration credential, or on teardown.
+    variable: rhc_org_id
+    type: text
+    required: false
+  - question_name: Activation key
+    question_description: >-
+      Name of an activation key in that organization. Leave empty to keep the
+      existing RHC Registration credential, or on teardown.
+    variable: rhc_activation_key
+    type: password
+    required: false

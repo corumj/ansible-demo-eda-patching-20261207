@@ -1,15 +1,16 @@
 ---
-# Configure AAP for the patching demo: job templates and the EDA-triggered
-# OS upgrade workflow.
+# Configure AAP for the patching demo: job templates, the EDA-triggered OS
+# upgrade workflow, and the workflow that builds or tears down the demo VMs.
 #
 # Run it as an AAP job template from the project that holds this repo, with a
 # "Red Hat Ansible Automation Platform" credential attached (it injects the
 # CONTROLLER_* settings the ansible.controller modules read).
 #
 # Expects these to exist already: the project (aap_project_name), the
-# organization and inventory named below, and the
-# credentials "JPC - Demo SSH Key" (Machine) and "ServiceNow" (custom
-# ServiceNow API key type).
+# organization and inventory named below, and the credentials named in the
+# aap_*_credential vars: Machine, ServiceNow (custom API key type), OpenShift
+# (kubeconfig) and AAP. The RHC Registration credential and its type are
+# created by the demo workflow (rhc-credential.yml) from its survey answers.
 - name: Configure AAP for the EDA patching demo
   hosts: localhost
   connection: local
@@ -19,15 +20,25 @@
     aap_organization: Default
     aap_inventory: OpenShift Virtualization Inventory
     aap_execution_environment: Demo EE
-    aap_execution_environment_image: quay.io/jerrycorum/demo_ee:1.5
+    aap_execution_environment_image: quay.io/jerrycorum/demo_ee:1.6
     aap_machine_credential: JPC - Demo SSH Key
     aap_servicenow_credential: ServiceNow
+    aap_openshift_credential: kubeconfig
+    aap_rhc_credential: RHC Registration
+    # "Red Hat Ansible Automation Platform" credential for rhc-credential.yml
+    aap_controller_credential: AAP
+
+    # kubevirt inventory source in aap_inventory, read from the project. Set the
+    # name to an existing source's name to manage that one instead of adding one.
+    aap_inventory_source: OpenShift Virtualization - demo VMs
+    aap_inventory_source_path: playbooks/files/demo.kubevirt.yml
 
     # The existing project that holds this repo (the one running this playbook)
     aap_project_name: EDA Patching Demo
 
     # Must match run_workflow_template.name in rulebooks/snow-incident.yml
     aap_workflow_name: EDA Triggered - OS upgrade workflow
+    aap_demo_workflow_name: Demo - Build or tear down environment
 
     # Seconds to wait for approval before the approval node fails (0 = forever)
     aap_approval_timeout: 3600
@@ -72,10 +83,36 @@
         playbook: playbooks/cmdb-retire.yml
         creds: [snow]
         ask_job_type: true
+      # Demo environment (also nodes of the build / tear down workflow)
+      - name: Demo - Create RHC registration credential
+        playbook: playbooks/rhc-credential.yml
+        creds: [aap]
+        extra_vars:
+          rhc_credential_name: "{{ aap_rhc_credential }}"
+          rhc_credential_organization: "{{ aap_organization }}"
+      - name: Demo - Create or destroy VMs
+        playbook: playbooks/ocpv-demo-vms.yml
+        creds: [ocp]
+      - name: Demo - Configure Debian repositories
+        playbook: playbooks/debian_repos.yml
+        creds: [host]
+      - name: Demo - Register RHEL systems
+        playbook: playbooks/rhel-register.yml
+        # rhc is added only once the credential exists (the workflow creates it)
+        creds: "{{ ['host'] + (['rhc'] if __aap_rhc_credential_exists else []) }}"
+      - name: Demo - Install Apache
+        playbook: playbooks/install-apache.yml
+        creds: [host]
 
     __aap_cred_names:
       host: "{{ aap_machine_credential }}"
       snow: "{{ aap_servicenow_credential }}"
+      ocp: "{{ aap_openshift_credential }}"
+      rhc: "{{ aap_rhc_credential }}"
+      aap: "{{ aap_controller_credential }}"
+    __aap_rhc_credential_exists: >-
+      {{ query('ansible.controller.controller_api', 'credentials',
+               query_params={'name': aap_rhc_credential}) | length > 0 }}
     __aap_org: {name: "{{ aap_organization }}"}
 
   tasks:
@@ -87,6 +124,23 @@
         image: "{{ aap_execution_environment_image }}"
         # No tag means :latest, so check the registry for a newer image each run
         pull: "{{ 'missing' if aap_execution_environment_image | regex_search(':[^/]+$') else 'always' }}"
+        state: present
+
+    # Reads playbooks/files/demo.kubevirt.yml from the project. Overwrite drops
+    # deleted VMs (and their group memberships) on every sync.
+    - name: Create the kubevirt inventory source
+      ansible.controller.inventory_source:
+        name: "{{ aap_inventory_source }}"
+        description: Demo VMs in OpenShift Virtualization (demo, debian, rhel, webservers groups)
+        inventory: "{{ aap_inventory }}"
+        organization: "{{ aap_organization }}"
+        source: scm
+        source_project: "{{ aap_project_name }}"
+        source_path: "{{ aap_inventory_source_path }}"
+        credential: "{{ aap_openshift_credential }}"
+        execution_environment: "{{ aap_execution_environment }}"
+        overwrite: true
+        overwrite_vars: true
         state: present
 
     - name: Create the job templates
@@ -101,6 +155,7 @@
         credentials: "{{ item['creds'] | map('extract', __aap_cred_names) | list }}"
         # Prompt for Run / Check at launch (used for dry runs)
         ask_job_type_on_launch: "{{ item['ask_job_type'] | default(false) }}"
+        extra_vars: "{{ item['extra_vars'] | default(omit) }}"
         state: present
       loop: "{{ aap_job_templates }}"
       loop_control:
@@ -205,5 +260,108 @@
             all_parents_must_converge: false  # convergence: Any
             unified_job_template:
               name: Patching - Close ServiceNow ticket
+              type: job_template
+              organization: "{{ __aap_org }}"
+
+    # Both: RHC credential from the survey (skipped when left empty) -> ...
+    # present: sync -> (re)register existing RHEL -> create VMs -> sync ->
+    #          Debian repos + RHEL registration -> Apache -> CMDB update -> CMDB retire
+    # absent:  sync -> unregister RHEL -> delete VMs -> sync -> (host nodes find
+    #          no hosts and do nothing) -> CMDB retire retires every demo CI
+    # ocpv_state from the survey reaches every node, so one linear workflow
+    # covers both directions.
+    - name: Create the demo environment workflow
+      ansible.controller.workflow_job_template:
+        name: "{{ aap_demo_workflow_name }}"
+        description: Create or delete the demo VMs in OpenShift Virtualization and set them up.
+        organization: "{{ aap_organization }}"
+        inventory: "{{ aap_inventory }}"
+        survey_enabled: true
+        survey_spec: "{{ lookup('ansible.builtin.file', 'files/surveys/demo-environment-survey.yml') | from_yaml }}"
+        state: present
+        workflow_nodes:
+          # Creates / updates the RHC Registration credential from the survey
+          # and attaches it to the Register RHEL job template
+          - identifier: rhc_credential
+            unified_job_template:
+              name: Demo - Create RHC registration credential
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: sync_before}]
+
+          # Current hosts, so teardown can unregister them
+          - identifier: sync_before
+            unified_job_template:
+              name: "{{ aap_inventory_source }}"
+              type: inventory_source
+              inventory: {organization: "{{ __aap_org }}"}
+            related:
+              success_nodes: [{identifier: unregister_rhel}]
+
+          # absent: unregister before the VMs disappear. present: re-checks
+          # VMs that already exist (idempotent; new VMs aren't in the
+          # inventory yet). Unreachable hosts must not block the teardown.
+          - identifier: unregister_rhel
+            unified_job_template:
+              name: Demo - Register RHEL systems
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              always_nodes: [{identifier: vms}]
+
+          - identifier: vms
+            unified_job_template:
+              name: Demo - Create or destroy VMs
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: sync_after}]
+
+          - identifier: sync_after
+            unified_job_template:
+              name: "{{ aap_inventory_source }}"
+              type: inventory_source
+              inventory: {organization: "{{ __aap_org }}"}
+            related:
+              success_nodes: [{identifier: debian_repos}, {identifier: register_rhel}]
+
+          - identifier: debian_repos
+            unified_job_template:
+              name: Demo - Configure Debian repositories
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: install_apache}]
+
+          # httpd comes from the RHEL repos, so register before installing Apache
+          - identifier: register_rhel
+            unified_job_template:
+              name: Demo - Register RHEL systems
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: install_apache}]
+
+          - identifier: install_apache
+            all_parents_must_converge: true  # needs repos on both distributions
+            unified_job_template:
+              name: Demo - Install Apache
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: cmdb_update}]
+
+          - identifier: cmdb_update
+            unified_job_template:
+              name: ServiceNow - Update CMDB from facts
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: cmdb_retire}]
+
+          - identifier: cmdb_retire
+            unified_job_template:
+              name: ServiceNow - Retire destroyed servers in CMDB
               type: job_template
               organization: "{{ __aap_org }}"
