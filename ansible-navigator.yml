@@ -3,7 +3,7 @@ ansible-navigator:
   execution-environment:
     container-engine: podman
     enabled: true
-    image: quay.io/jerrycorum/demo_ee:1.5
+    image: quay.io/jerrycorum/demo_ee:1.6
     pull:
       policy: missing
     environment-variables:
