@@ -42,3 +42,28 @@
         msg:
           - "HTTP status: {{ __snow_resp.status }}"
           - "Response: {{ __snow_resp.json | default(__snow_resp.content | default('')) }}"
+
+    # Resolution code diagnostics through the collection (same SN_HOST /
+    # SN_API_KEY auth as the ticket role): which incident field is labelled
+    # "Resolution code", and which values its choice list stores.
+    - name: Find fields labelled Resolution code on incident / task  # noqa: args[module] (host comes from SN_HOST)
+      servicenow.itsm.api_info:
+        resource: sys_documentation
+        sysparm_query: labelLIKEresolution^nameINincident,task^language=en
+        columns: [name, element, label]
+      register: __snow_fields
+      ignore_errors: true
+
+    - name: List the close_code choice values  # noqa: args[module] (host comes from SN_HOST)
+      servicenow.itsm.api_info:
+        resource: sys_choice
+        sysparm_query: nameINincident,task^element=close_code^inactive=false^language=en
+        columns: [name, label, value]
+      register: __snow_choices
+      ignore_errors: true
+
+    - name: Show Resolution code details
+      ansible.builtin.debug:
+        msg:
+          - "Fields: {{ __snow_fields['record'] | default(__snow_fields['msg'] | default('')) }}"
+          - "close_code choices: {{ __snow_choices['record'] | default(__snow_choices['msg'] | default('')) }}"
