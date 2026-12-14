@@ -66,6 +66,12 @@
       - name: ServiceNow - Update CMDB from facts
         playbook: playbooks/cmdb-update.yml
         creds: [host, snow]
+      # Runs on localhost but reads the inventory to know which servers still
+      # exist. Launch with job type Check first to preview what gets retired.
+      - name: ServiceNow - Retire destroyed servers in CMDB
+        playbook: playbooks/cmdb-retire.yml
+        creds: [snow]
+        ask_job_type: true
 
     __aap_cred_names:
       host: "{{ aap_machine_credential }}"
@@ -93,6 +99,8 @@
         inventory: "{{ aap_inventory }}"
         execution_environment: "{{ aap_execution_environment }}"
         credentials: "{{ item['creds'] | map('extract', __aap_cred_names) | list }}"
+        # Prompt for Run / Check at launch (used for dry runs)
+        ask_job_type_on_launch: "{{ item['ask_job_type'] | default(false) }}"
         state: present
       loop: "{{ aap_job_templates }}"
       loop_control:

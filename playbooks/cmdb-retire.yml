@@ -1,0 +1,68 @@
+---
+# Retire ServiceNow CMDB CIs for servers that no longer exist. A CI is retired
+# (Install status and Operational status set to Retired, record kept for
+# history) when cmdb-update.yml created it and its name is no longer a host in
+# the demo inventory group.
+#
+# Only CIs carrying cmdb-update.yml's marker in the short description are
+# considered, so CIs created any other way are never touched.
+#
+# Run with --check (or the job template's Check job type) to see what would be
+# retired without changing anything.
+#
+# Credentials: the ServiceNow API key credential (SN_HOST / SN_API_KEY).
+- name: Retire CMDB entries for destroyed servers
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    cmdb_retire_group: demo
+    cmdb_retire_class: cmdb_ci_linux_server
+    # Text cmdb-update.yml puts in every CI's short description
+    cmdb_retire_marker: managed by Ansible Automation Platform
+
+    __cmdb_retire_hosts: "{{ groups[cmdb_retire_group] | default([]) }}"
+
+  tasks:
+    # An empty or missing group would otherwise retire every CI
+    - name: Refuse to run against an empty inventory group
+      ansible.builtin.assert:
+        that: __cmdb_retire_hosts | length > 0
+        fail_msg: >-
+          Inventory group '{{ cmdb_retire_group }}' is empty or missing, so every
+          CI would look destroyed. Check the job template's inventory.
+        quiet: true
+
+    - name: Find active CIs created by cmdb-update.yml  # noqa: args[module] (host comes from SN_HOST)
+      servicenow.itsm.configuration_item_info:
+        sys_class_name: "{{ cmdb_retire_class }}"
+        sysparm_query: "short_descriptionLIKE{{ cmdb_retire_marker }}^install_status!=7"
+      register: __cmdb_retire_cis
+      check_mode: false  # read-only; --check must still see the real list
+
+    - name: Work out which CIs no longer have a server
+      ansible.builtin.set_fact:
+        __cmdb_retire_stale: >-
+          {{ __cmdb_retire_cis['records'] | rejectattr('name', 'in', __cmdb_retire_hosts) | list }}
+
+    - name: Show what will be retired
+      ansible.builtin.debug:
+        msg: >-
+          {{ __cmdb_retire_stale | length }} of {{ __cmdb_retire_cis['records'] | length }} active CI(s)
+          have no host in '{{ cmdb_retire_group }}':
+          {{ __cmdb_retire_stale | map(attribute='name') | join(', ') or 'none' }}
+
+    - name: Retire the CI  # noqa: args[module] (host comes from SN_HOST)
+      servicenow.itsm.configuration_item:
+        sys_id: "{{ item['sys_id'] }}"
+        sys_class_name: "{{ cmdb_retire_class }}"
+        install_status: retired
+        operational_status: retired
+        other:
+          comments: >-
+            Retired by Ansible Automation Platform: server no longer in the
+            '{{ cmdb_retire_group }}' inventory group.
+      loop: "{{ __cmdb_retire_stale }}"
+      loop_control:
+        label: "{{ item['name'] }}"
