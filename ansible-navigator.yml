@@ -1,0 +1,19 @@
+---
+ansible-navigator:
+  execution-environment:
+    container-engine: podman
+    enabled: true
+    image: quay.io/jerrycorum/demo_ee:1.5
+    pull:
+      policy: missing
+    environment-variables:
+      set:
+        ANSIBLE_CACHE_PLUGIN: jsonfile
+        ANSIBLE_CACHE_PLUGIN_CONNECTION: /runner/project/.ansible_cache
+        ANSIBLE_CACHE_PLUGIN_TIMEOUT: "86400"
+        ANSIBLE_GATHERING: smart
+  playbook-artifact:
+    enable: False
+  logging:
+    level: critical
+  mode: stdout
