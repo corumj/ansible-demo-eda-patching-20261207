@@ -22,6 +22,8 @@ dependencies:
 
       - { name: community.general, version: 10.7.2 }
       - { name: ansible.posix, version: 1.6.2 }
+      # rhc role used by playbooks/rhel-register.yml (already in demo_ee:1.5)
+      - { name: redhat.rhel_system_roles, version: 2.4.2 }
       - { name: community.crypto, version: 3.1.1 }
 
       - { name: redhat.runtimes_common, version: 1.2.2 }
