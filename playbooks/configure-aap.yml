@@ -34,6 +34,9 @@
 
     # host: needs the Machine credential; snow: needs the ServiceNow credential
     aap_job_templates:
+      - name: Patching - Resolve target from ServiceNow
+        playbook: playbooks/snow-resolve-target.yml
+        creds: [snow]
       - name: Patching - Capture pre-upgrade baseline
         playbook: playbooks/pre-upgrade-baseline.yml
         creds: [host]
@@ -95,7 +98,7 @@
       loop_control:
         label: "{{ item['name'] }}"
 
-    # Baseline -> list updates -> approval -> ticket in progress -> patch ->
+    # Resolve target (incident CI) -> baseline -> list updates -> approval -> ticket in progress -> patch ->
     # reboot -> validate OS + validate Apache -> close ticket.
     # The close node is reached with "always" links and converges on ANY
     # parent, so the ticket is updated even when patching or validation fails.
@@ -111,6 +114,16 @@
         survey_spec: "{{ lookup('ansible.builtin.file', 'files/surveys/patching-workflow-survey.yml') | from_yaml }}"
         state: present
         workflow_nodes:
+          - identifier: resolve_target
+            unified_job_template:
+              name: Patching - Resolve target from ServiceNow
+              type: job_template
+              organization: "{{ __aap_org }}"
+            related:
+              success_nodes: [{identifier: baseline}]
+              # CI not found / not in demo: nothing is patched, report it on the ticket
+              failure_nodes: [{identifier: close_ticket}]
+
           - identifier: baseline
             unified_job_template:
               name: Patching - Capture pre-upgrade baseline
