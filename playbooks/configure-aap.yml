@@ -19,7 +19,7 @@
     aap_organization: Default
     aap_inventory: OpenShift Virtualization Inventory
     aap_execution_environment: Demo EE
-    aap_execution_environment_image: quay.io/jerrycorum/demo_ee
+    aap_execution_environment_image: quay.io/jerrycorum/demo_ee:1.5
     aap_machine_credential: JPC - Demo SSH Key
     aap_servicenow_credential: ServiceNow
 
