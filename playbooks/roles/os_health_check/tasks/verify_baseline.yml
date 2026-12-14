@@ -14,11 +14,15 @@
     - name: baseline | Collect current state
       ansible.builtin.include_tasks: _collect_state.yml
 
+    # service_facts lists many services twice on Debian: as a SysV script
+    # ("apache-htcacheclean") and as a systemd unit ("apache-htcacheclean.service").
+    # Compare names without the .service suffix so both forms match.
     - name: baseline | Compute regressions
       ansible.builtin.set_fact:
         __os_health_check_stopped_services: >-
           {{ __os_health_check_baseline['services'] | default([])
-             | difference(__os_health_check_state['services'])
+             | map('regex_replace', '\.service$', '') | unique
+             | difference(__os_health_check_state['services'] | map('regex_replace', '\.service$', '') | unique)
              | reject('match', __os_health_check_ignored_services_regex) | list }}
         __os_health_check_missing_ports: >-
           {{ __os_health_check_baseline['ports'] | default([])
@@ -38,11 +42,12 @@
           {{ __os_health_check_stopped_services
              | select('in', __os_health_check_on_demand) | list }}
       vars:
+        # Only systemd entries carry the unit file status (enabled, static, ...)
         __os_health_check_on_demand: >-
           {{ ansible_facts['services'] | dict2items
              | selectattr('value.status', 'defined')
              | selectattr('value.status', 'in', ['static', 'indirect', 'disabled', 'transient'])
-             | map(attribute='key') | list }}
+             | map(attribute='key') | map('regex_replace', '\.service$', '') | list }}
 
     - name: baseline | Show baseline details
       ansible.builtin.debug:
