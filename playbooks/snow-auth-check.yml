@@ -54,11 +54,14 @@
       register: __snow_fields
       ignore_errors: true
 
-    - name: List the close_code choice values  # noqa: args[module] (host comes from SN_HOST)
+    # sys_choice is not readable by the integration user, so learn the stored
+    # close_code values from incidents that were already resolved.
+    - name: Read close_code from resolved incidents (stored value and label)  # noqa: args[module] (host comes from SN_HOST)
       servicenow.itsm.api_info:
-        resource: sys_choice
-        sysparm_query: nameINincident,task^element=close_code^inactive=false^language=en
-        columns: [name, label, value]
+        resource: incident
+        sysparm_query: close_codeISNOTEMPTY^ORDERBYDESCresolved_at
+        display_value: "all"
+        columns: [number, close_code]
       register: __snow_choices
       ignore_errors: true
 
@@ -66,4 +69,12 @@
       ansible.builtin.debug:
         msg:
           - "Fields: {{ __snow_fields['record'] | default(__snow_fields['msg'] | default('')) }}"
-          - "close_code choices: {{ __snow_choices['record'] | default(__snow_choices['msg'] | default('')) }}"
+          - "close_code in use (value -> label): {{ __snow_close_codes if __snow_choices['record'] is defined else __snow_choices['msg'] | default('') }}"
+      vars:
+        __snow_close_codes: >-
+          {%- set ns = namespace(seen=[]) -%}
+          {%- for r in __snow_choices['record'] | default([]) -%}
+          {%-   set pair = "'" ~ r['close_code']['value'] ~ "' -> '" ~ r['close_code']['display_value'] ~ "'" -%}
+          {%-   if pair not in ns.seen %}{% set ns.seen = ns.seen + [pair] %}{% endif -%}
+          {%- endfor -%}
+          {{ ns.seen }}
