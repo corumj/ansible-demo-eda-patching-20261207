@@ -4,6 +4,7 @@ This repo exists to provide the setup and AAP project needed to demonstrate upda
 ## 10,000 foot view 
 ```mermaid
 graph LR;
+    H("Resolve target host")
     A("Capture preupgrade baseline")
     B("List packages to upgrade")
     C{"Await Approval"}
@@ -13,7 +14,7 @@ graph LR;
     E("Validate OS")
     F("Validate Application")
     G("Close ServiceNow ticket with report")
-    A --> B --> C --> T --> D --> R --> E & F
+    H --> A --> B --> C --> T --> D --> R --> E & F
     E & F -- always --> G
 ```
 ## Demo Story
@@ -77,6 +78,12 @@ When EDA launches the workflow, nobody is there to answer the survey, so the def
 `rulebooks/snow-incident.yml` watches the `incident` table with `timestamp_field: sys_created_on` and `sysparm_query: state=1`. It fires only for newly created incidents that are still New. The workflow's own updates (in progress, resolved) never re-trigger it. Each matching incident launches the **EDA Triggered - OS upgrade workflow** workflow template (organization `Default`). The incident record is passed along as `ansible_eda.event`.
 
 The workflow template must have **Prompt on launch** enabled for **Variables**. Otherwise AAP drops `ansible_eda` (it isn't a survey question), and the ServiceNow nodes can't tell which ticket to update.
+
+#### Targeting one server from the incident
+
+Set the incident's **Configuration item** to a server CI to patch only that server. The first workflow node (`snow-resolve-target.yml`) looks up the CI and publishes its name as `patch_target`, and every host play runs against `demo:&{{ patch_target }}`. CI names must match AAP inventory hostnames (`cmdb-update.yml` creates them that way). With no CI, the workflow patches the whole `demo` group. A CI that isn't a host in `demo` fails the node, nothing is patched, and the ticket gets the report.
+
+This uses `set_stats` instead of the workflow **Limit**: EDA only has the CI's sys_id, not a hostname, and a workflow limit reaches only job templates that prompt for it.
 
 ## Requirements 
     - Ansible Automation Platform 2.6+ 
