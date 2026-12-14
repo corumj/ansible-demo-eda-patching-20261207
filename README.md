@@ -3,7 +3,7 @@ This repo exists to provide the setup and AAP project needed to demonstrate upda
 
 ## 10,000 foot view 
 ```mermaid
-graph TD;
+graph LR;
     A("Capture preupgrade baseline")
     B("List packages to upgrade")
     C{"Await Approval"}
@@ -70,11 +70,13 @@ Add [`playbooks/files/surveys/patching-workflow-survey.yml`](playbooks/files/sur
 
 When EDA launches the workflow, nobody is there to answer the survey, so the defaults apply (no reboot). To allow reboots for EDA-triggered runs, pass `reboot_allowed: "yes"` in the rulebook's `run_workflow_template` `extra_vars`.
 
-The OS, Apache and reboot roles publish their results with `set_stats` (`os_health_check_results`, `validate_apache_results`, `reboot_results`). AAP passes these to later workflow nodes, and `snow-ticket-close.yml` turns them into the ticket report.
+`updates.yml` and the OS, Apache and reboot roles publish their results with `set_stats` (`patch_results`, `os_health_check_results`, `validate_apache_results`, `reboot_results`). AAP passes these to later workflow nodes, and `snow-ticket-close.yml` turns them into the ticket report.
 
 ### EDA trigger
 
-`rulebooks/snow-incident.yml` watches the `incident` table with `timestamp_field: sys_created_on` and `sysparm_query: state=1`. It fires only for newly created incidents that are still New. The workflow's own updates (in progress, resolved) never re-trigger it.
+`rulebooks/snow-incident.yml` watches the `incident` table with `timestamp_field: sys_created_on` and `sysparm_query: state=1`. It fires only for newly created incidents that are still New. The workflow's own updates (in progress, resolved) never re-trigger it. Each matching incident launches the **EDA Triggered - OS upgrade workflow** workflow template (organization `Default`). The incident record is passed along as `ansible_eda.event`.
+
+The workflow template must have **Prompt on launch** enabled for **Variables**. Otherwise AAP drops `ansible_eda` (it isn't a survey question), and the ServiceNow nodes can't tell which ticket to update.
 
 ## Requirements 
     - Ansible Automation Platform 2.6+ 
