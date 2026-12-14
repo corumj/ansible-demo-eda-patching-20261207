@@ -78,3 +78,34 @@
           {%-   if pair not in ns.seen %}{% set ns.seen = ns.seen + [pair] %}{% endif -%}
           {%- endfor -%}
           {{ ns.seen }}
+
+    # Optional write test: set snow_check_incident (e.g. INC0010012) to an
+    # incident you don't mind changing. Writes close_code / close_notes without
+    # touching its state, then reads them back. If they come back empty, the
+    # integration user is not allowed to write those fields (field-level ACL).
+    - name: Test writing the resolution fields
+      when: snow_check_incident | default('') | length > 0
+      block:
+        - name: Write close_code and close_notes  # noqa: args[module] (host comes from SN_HOST)
+          servicenow.itsm.incident:
+            number: "{{ snow_check_incident }}"
+            close_code: Solved (Permanently)
+            close_notes: Write test from snow-auth-check.yml
+            incident_mapping:
+              close_code: {"Solved (Permanently)": "Solved (Permanently)"}
+
+        - name: Read them back  # noqa: args[module] (host comes from SN_HOST)
+          servicenow.itsm.api_info:
+            resource: incident
+            sysparm_query: "number={{ snow_check_incident }}"
+            columns: [number, state, close_code, close_notes, sys_updated_by]
+          register: __snow_write_check
+
+        - name: Show the write test result
+          ansible.builtin.debug:
+            msg:
+              - "Record: {{ __snow_write_check['record'] }}"
+              - >-
+                {{ 'close_code was saved: the user CAN write it.'
+                   if (__snow_write_check['record'][0]['close_code'] | default('')) | length > 0 else
+                   'close_code is EMPTY after writing it: the integration user cannot write the resolution fields.' }}
