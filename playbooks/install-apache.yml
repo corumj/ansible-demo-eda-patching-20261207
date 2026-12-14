@@ -1,0 +1,38 @@
+---
+- name: Install and start Apache on Debian and RHEL servers
+  hosts: "webservers:&demo"
+  become: true
+  gather_facts: true
+
+  vars:
+    # Package and service names differ by OS family
+    __install_apache_names:
+      Debian: apache2
+      RedHat: httpd
+    __install_apache_name: "{{ __install_apache_names[ansible_facts['os_family']] }}"
+
+  tasks:
+    - name: Install Apache
+      ansible.builtin.package:
+        name: "{{ __install_apache_name }}"
+        state: present
+
+    - name: Start and enable Apache
+      ansible.builtin.service:
+        name: "{{ __install_apache_name }}"
+        state: started
+        enabled: true
+
+    - name: Check whether firewalld is running
+      ansible.builtin.service_facts:
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Allow HTTP through firewalld
+      ansible.posix.firewalld:
+        service: http
+        permanent: true
+        immediate: true
+        state: enabled
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['services']['firewalld.service']['state'] | default('') == 'running'

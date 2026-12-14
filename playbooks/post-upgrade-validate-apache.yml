@@ -1,6 +1,6 @@
 ---
 - name: Validate Apache after upgrade
-  hosts: webservers
+  hosts: "webservers:&demo"
   become: true
   gather_facts: false
   roles:

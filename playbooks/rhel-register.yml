@@ -1,0 +1,65 @@
+---
+# Register RHEL hosts with Red Hat (subscription-manager + rhc + Insights) using
+# the rhc RHEL System Role and an activation key.
+#
+# Credentials: the Machine credential plus the "Red Hat Activation Key" custom
+# credential (playbooks/files/credentials/rhc-*.yml), which injects
+# rhc_register_org_id and rhc_register_activation_key.
+#
+# rhc_register_state: present (default), reconnect (force re-registration) or
+# absent (unregister).
+- name: Register RHEL systems with Red Hat
+  hosts: "rhel:&demo"
+  become: true
+  gather_facts: true
+
+  vars:
+    rhc_register_state: present
+    rhc_register_org_id: ""
+    rhc_register_activation_key: ""
+
+    # Inputs to redhat.rhel_system_roles.rhc
+    rhc_state: "{{ rhc_register_state }}"
+    rhc_organization: "{{ rhc_register_org_id }}"
+    rhc_auth:
+      activation_keys:
+        keys:
+          - "{{ rhc_register_activation_key }}"
+    rhc_insights:
+      state: present
+      display_name: "{{ inventory_hostname }}"
+      remediation: present  # lets Insights / AAP run remediations via rhc
+      autoupdate: true
+
+  pre_tasks:
+    - name: Skip hosts that are not RHEL
+      ansible.builtin.meta: end_host
+      when: ansible_facts['distribution'] != 'RedHat'
+
+    - name: Require the activation key credential
+      ansible.builtin.assert:
+        that:
+          - rhc_register_org_id | string | length > 0
+          - rhc_register_activation_key | length > 0
+        fail_msg: >-
+          rhc_register_org_id and rhc_register_activation_key must be set.
+          Attach the Red Hat Activation Key credential to this job template.
+        quiet: true
+      when: rhc_register_state != 'absent'
+
+  roles:
+    - role: redhat.rhel_system_roles.rhc
+
+  post_tasks:
+    - name: Check registration status
+      ansible.builtin.command: subscription-manager identity
+      register: __rhc_register_identity
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Show registration status
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Registered: ' ~ (__rhc_register_identity['stdout_lines'] | select('match', '^system identity') | first | default('yes'))
+             if __rhc_register_identity['rc'] == 0 else 'Not registered' }}

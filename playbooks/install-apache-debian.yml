@@ -1,6 +1,6 @@
 --- 
 - name: Install apache2 on Debian servers 
-  hosts: debian 
+  hosts: "debian:&demo"
   become: true 
 
   gather_facts: false 
