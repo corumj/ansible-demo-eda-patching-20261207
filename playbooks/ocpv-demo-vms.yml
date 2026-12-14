@@ -36,7 +36,7 @@
       - {name: demo-debian-1, os: debian}
       - {name: demo-debian-2, os: debian}
       - {name: demo-rhel-1, os: rhel}
-      - {name: demo-rhel-2, os: rhel}
+      - {name: demo-rhel-2, os: rhel9}
 
     ocpv_disk_size: 30Gi
 
