@@ -1,6 +1,6 @@
 ---
 - name: Validate Apache after upgrade
-  hosts: "webservers:&demo"
+  hosts: "{{ patch_target | default('demo') }}"
   become: true
   gather_facts: false
   roles:

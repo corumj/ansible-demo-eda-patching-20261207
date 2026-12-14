@@ -3,7 +3,7 @@
 # host that still needs one is a failure. When it was not allowed, a pending
 # reboot and an older running kernel are expected and only reported as warnings.
 - name: Validate OS health after upgrade
-  hosts: demo
+  hosts: "{{ patch_target | default('demo') }}"
   become: true
   gather_facts: false
   roles:

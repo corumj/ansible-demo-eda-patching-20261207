@@ -1,0 +1,59 @@
+---
+# First workflow node. When the incident that triggered the workflow names a
+# Configuration item (cmdb_ci), look the CI up and publish its name as
+# patch_target. AAP passes set_stats data to every later node, and the host
+# plays use "demo:&{{ patch_target | default('demo') }}", so the workflow
+# patches only that server. Without a CI nothing is published and the
+# workflow covers the whole demo group.
+#
+# CI names must match AAP inventory hostnames (cmdb-update.yml creates them
+# that way). A CI that is not a host in the demo group fails this node, so a
+# typo never widens the run.
+#
+# Manual runs: set patch_ci_sys_id to a CI sys_id instead of an EDA event.
+- name: Resolve the patch target from the ServiceNow incident
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # cmdb_ci arrives as {"value": sys_id, "link": url}, or "" when unset
+    __snow_resolve_event_ci: "{{ ansible_eda['event']['cmdb_ci'] | default('') if ansible_eda is defined else '' }}"
+    patch_ci_sys_id: >-
+      {{ __snow_resolve_event_ci['value'] | default('')
+         if __snow_resolve_event_ci is mapping else __snow_resolve_event_ci }}
+
+  tasks:
+    - name: Target the whole demo group when the incident names no CI
+      ansible.builtin.debug:
+        msg: No Configuration item on the incident; patching every host in the demo group.
+      when: patch_ci_sys_id | trim | length == 0
+
+    - name: Look up the configuration item and publish it as the target
+      when: patch_ci_sys_id | trim | length > 0
+      block:
+        - name: Look up the configuration item  # noqa: args[module] (host comes from SN_HOST)
+          servicenow.itsm.configuration_item_info:
+            sys_id: "{{ patch_ci_sys_id | trim }}"
+          register: __snow_resolve_ci
+
+        - name: Require a CI that is a host in the demo group
+          ansible.builtin.assert:
+            that:
+              - __snow_resolve_ci['records'] | length == 1
+              - __snow_resolve_ci['records'][0]['name'] in groups['demo'] | default([])
+            fail_msg: >-
+              {{ 'Configuration item ' ~ patch_ci_sys_id ~ ' was not found in ServiceNow.'
+                 if __snow_resolve_ci['records'] | length == 0 else
+                 'Configuration item ' ~ __snow_resolve_ci['records'][0]['name'] ~
+                 ' is not a host in the demo inventory group, so it will not be patched.' }}
+            quiet: true
+
+        - name: Publish the patch target for later workflow nodes
+          ansible.builtin.set_stats:
+            data:
+              patch_target: "{{ __snow_resolve_ci['records'][0]['name'] }}"
+
+        - name: Show the target
+          ansible.builtin.debug:
+            msg: "Patching only {{ __snow_resolve_ci['records'][0]['name'] }} (CI {{ patch_ci_sys_id | trim }})"

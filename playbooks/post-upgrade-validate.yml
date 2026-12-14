@@ -6,7 +6,7 @@
 # one is a failure. When it was not allowed, a pending reboot is expected and
 # only reported as a warning.
 - name: Validate OS health after upgrade
-  hosts: demo
+  hosts: "{{ patch_target | default('demo') }}"
   become: true
   gather_facts: false
   roles:
@@ -16,7 +16,7 @@
       os_health_check_kernel_fatal: "{{ reboot_allowed | default(false) | bool }}"
 
 - name: Validate Apache after upgrade
-  hosts: "webservers:&demo"
+  hosts: "webservers:&demo:&{{ patch_target | default('demo') }}"
   become: true
   gather_facts: false
   roles:

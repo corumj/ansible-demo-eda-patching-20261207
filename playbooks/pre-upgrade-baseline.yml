@@ -2,7 +2,7 @@
 # Run before patching: records running services and listening ports on each
 # host so post-upgrade-validate.yml can detect regressions.
 - name: Capture pre-upgrade baseline
-  hosts: demo
+  hosts: "{{ patch_target | default('demo') }}"
   become: true
   gather_facts: false
   roles:
