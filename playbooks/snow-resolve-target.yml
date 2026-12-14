@@ -17,11 +17,13 @@
   gather_facts: false
 
   vars:
-    # cmdb_ci arrives as {"value": sys_id, "link": url}, or "" when unset
-    __snow_resolve_event_ci: "{{ ansible_eda['event']['cmdb_ci'] | default('') if ansible_eda is defined else '' }}"
+    # cmdb_ci arrives as {"value": sys_id, "link": url}, as "" or as null when
+    # the incident has no CI. default(..., true) also replaces null / "" so an
+    # empty CI never turns into the string "None". One expression on purpose:
+    # an intermediate var would be rendered (and could become "None") first.
     patch_ci_sys_id: >-
-      {{ __snow_resolve_event_ci['value'] | default('')
-         if __snow_resolve_event_ci is mapping else __snow_resolve_event_ci }}
+      {%- set ci = (ansible_eda['event']['cmdb_ci'] | default('', true)) if ansible_eda is defined else '' -%}
+      {{ ((ci['value'] | default('', true)) if ci is mapping else ci) | string | trim | regex_replace('^(None|null)$', '') }}
 
   tasks:
     - name: Target the whole demo group when the incident names no CI
