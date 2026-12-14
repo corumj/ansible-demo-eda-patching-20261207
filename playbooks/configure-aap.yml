@@ -31,7 +31,7 @@
     # kubevirt inventory source in aap_inventory, read from the project. Set the
     # name to an existing source's name to manage that one instead of adding one.
     aap_inventory_source: OpenShift Virtualization - demo VMs
-    aap_inventory_source_path: playbooks/files/demo.kubevirt.yml
+    aap_inventory_source_path: inventory.kubevirt.yml
 
     # The existing project that holds this repo (the one running this playbook)
     aap_project_name: EDA Patching Demo
@@ -126,7 +126,7 @@
         pull: "{{ 'missing' if aap_execution_environment_image | regex_search(':[^/]+$') else 'always' }}"
         state: present
 
-    # Reads playbooks/files/demo.kubevirt.yml from the project. Overwrite drops
+    # Reads inventory.kubevirt.yml from the project. Overwrite drops
     # deleted VMs (and their group memberships) on every sync.
     - name: Create the kubevirt inventory source
       ansible.controller.inventory_source:

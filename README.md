@@ -85,6 +85,57 @@ Set the incident's **Configuration item** to a server CI to patch only that serv
 
 This uses `set_stats` instead of the workflow **Limit**: EDA only has the CI's sys_id, not a hostname, and a workflow limit reaches only job templates that prompt for it.
 
+## Demo setup
+
+### Build or tear down the demo VMs
+
+`playbooks/configure-aap.yml` creates the **Demo - Build or tear down environment** workflow. Its survey asks for `ocpv_state`:
+
+| `ocpv_state` | What happens |
+|---|---|
+| `present` | Creates 2 Debian 13 + 2 RHEL 10 VMs (`ocpv-demo-vms.yml`), syncs the inventory, configures Debian repos and registers RHEL with rhc in parallel, installs Apache, then updates the CMDB |
+| `absent` | Unregisters the RHEL VMs, deletes every demo VM, syncs the inventory, then retires their CMDB entries |
+
+The survey also asks for the Red Hat **organization ID** and **activation key**. The first node (`playbooks/rhc-credential.yml`) uses them to create or update the **Red Hat Activation Key** credential type and the **RHC Registration** credential, and attaches the credential to **Demo - Register RHEL systems**. Leave both empty to keep the existing credential, for example on teardown.
+
+Every node gets `ocpv_state`, so one workflow handles both directions. On teardown the setup nodes find no hosts and do nothing. `cmdb-retire.yml` normally refuses to run against an empty `demo` group, and `ocpv_state: absent` lifts that check.
+
+Before running `configure-aap.yml`, create these credentials (names are set in its `aap_*_credential` vars):
+
+- **kubeconfig** (`aap_openshift_credential`): OpenShift cluster access for the VM job template and the inventory source.
+- **AAP** (`aap_controller_credential`): a **Red Hat Ansible Automation Platform** credential. The credential node uses it to create the RHC credential.
+
+`configure-aap.yml` also creates the inventory source **OpenShift Virtualization - demo VMs** in the inventory. It reads `inventory.kubevirt.yml` from the project and has overwrite turned on. To manage an existing source instead, set `aap_inventory_source` to its name.
+
+### ServiceNow: Configuration item on the incident form
+
+The workflow patches only the server named in the incident's **Configuration item** field (`cmdb_ci`). If the field is empty, it patches the whole `demo` group (see [Targeting one server from the incident](#targeting-one-server-from-the-incident)). To demo targeting, the field has to be on the incident form, and the CMDB has to contain CIs whose names match AAP inventory hostnames.
+
+1. **Create the CIs.** Run the **ServiceNow - Update CMDB from facts** job template (`playbooks/cmdb-update.yml`). It creates or updates one **Linux Server** CI (`cmdb_ci_linux_server`) per host in `demo`, named after the AAP inventory hostname (for example `virtualmachines-demo-rhel-1`). The workflow matches the incident's CI to an inventory host by that name, so don't rename the CIs in ServiceNow.
+
+2. **Show the field on the incident form.** On the default incident view, **Configuration item** is usually already there, next to **Service** and **Service offering**. If it isn't:
+   1. Open any incident (**Incident > All**, then pick one).
+   2. Open the form's context menu: the **⋯** (or ☰) icon in the form header, or right-click the header bar. Choose **Configure > Form Layout**.
+   3. Under **Available**, select **Configuration item** and move it to **Selected**, then drag it to where you want it.
+   4. Click **Save**.
+
+   You need the `admin` role (or `personalize_form`) to change the form layout. The change applies to that form view for every user.
+
+3. **(Optional) Only offer demo servers in the field.** By default the field's lookup offers every CI in the CMDB. To show only active Linux servers:
+   1. Right-click the **Configuration item** label on the incident form and choose **Configure Dictionary**.
+   2. Under **Dictionary Overrides**, click **New**, set **Table** to `incident`, check **Override reference qualifier**, and set **Reference qualifier** to:
+      ```
+      sys_class_name=cmdb_ci_linux_server^install_status!=7
+      ```
+      `install_status!=7` hides CIs retired by `playbooks/cmdb-retire.yml`.
+   3. Submit.
+
+   A dictionary override applies to the `incident` table only, so other task types keep the full list. Skip this on a shared instance where people pick other CI types on incidents.
+
+4. **Try it.** Create an incident, set **Configuration item** to one of the demo servers, and save it while it's still **New**. Within about 30 seconds EDA launches the workflow. The **Patching - Resolve target from ServiceNow** node logs `Patching only <host>`, and the ticket report starts with `Target: <host>`. Leave the field empty to patch every host in `demo`.
+
+   If the node fails with *is not a host in the demo inventory group*, the CI's name doesn't match an inventory hostname, or that host isn't in `demo`. Nothing is patched in that case, and the ticket gets the report.
+
 ## Requirements 
     - Ansible Automation Platform 2.6+ 
     - Debian VM 
